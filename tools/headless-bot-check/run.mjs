@@ -131,7 +131,8 @@ async function runLevel(name, botOpts, { maxFrames = 60 * 180, reviveOnDeath = f
   };
 }
 
-const LEGIT_PRO = { budget: 0, aim: true, ride: true, detour: true, tries: 14, depth: 22, commit: 5 };
+// Mirrors the menu's "Legit Pro" preset (see vector-bot-menu.js PRESETS.pro).
+const LEGIT_PRO = { budget: 0, aim: true, ride: true, detour: true, tries: 20, depth: 26, commit: 5, chaseCap: 5400, retries: 8, patience: 900 };
 const SHIPPED_LIVE = { tries: 14, depth: 22, commit: 5 }; // defaults: budget 400, aim/ride/detour off
 
 const args = process.argv.slice(2);

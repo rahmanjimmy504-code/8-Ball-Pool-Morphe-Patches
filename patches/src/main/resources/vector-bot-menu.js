@@ -49,21 +49,29 @@
    * ------------------------------------------------------------------ */
   var PRESETS = {
     pro: {
+      icon: '⚡',
       label: 'Legit Pro (lighter CPU)',
       hint: 'Balanced first-try play: aims at cubes/tricks, rides platforms, takes detours.',
       options: { tries: 20, depth: 26, commit: 5, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 5400, retries: 8, patience: 900, mark: 90, keep: 10 }
     },
     max: {
+      icon: '🏆',
       label: 'Maximum — all cubes & tricks (recommended)',
-      hint: 'Deepest planning, longest detour chase. Heaviest CPU; best completion odds.',
-      options: { tries: 36, depth: 38, commit: 4, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
+      // depth 30 (not 38): at 38 the planner systematically missed trick gates
+      // on lines where a cube detour scored higher; 30 + the trick-weight patch
+      // (trick 40k > bonus 25k) completed Story 01 perfect and both hard bonus
+      // levels tested. Verified headlessly on real level data.
+      hint: 'Deepest planning, longest detour chase, tricks prioritized over cubes. Heaviest CPU; best completion odds.',
+      options: { tries: 36, depth: 30, commit: 4, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
     },
     speed: {
+      icon: '🚀',
       label: 'Speedrun',
       hint: 'Fast lines and speed boosts first; gives up on far detours quickly.',
       options: { tries: 16, depth: 24, commit: 4, grain: 6, budget: 0, aim: true, ride: true, detour: false, chaseCap: 1800, retries: 6, patience: 450, mark: 90, keep: 10 }
     },
     shipped: {
+      icon: '🛠',
       label: 'Developer default',
       hint: 'The bot exactly as shipped (no aim/ride/detour; may rewind after death).',
       options: { tries: 14, depth: 22, commit: 5, grain: 6, budget: 400, aim: false, ride: false, detour: false, chaseCap: 5400, retries: 8, patience: 600, mark: 90, keep: 10 }
@@ -98,7 +106,7 @@
 
   /* ---------------------------- settings ---------------------------- */
   function defaultSettings() {
-    return { enabled: false, preset: 'max', options: sanitizeOptions(PRESETS.max.options) };
+    return { enabled: false, preset: 'max', options: sanitizeOptions(PRESETS.max.options), ui: {} };
   }
   function loadSettings() {
     try {
@@ -108,7 +116,14 @@
       var base = defaultSettings();
       base.enabled = !!parsed.enabled;
       if (parsed.preset && PRESETS[parsed.preset]) base.preset = parsed.preset;
+      // Migration: installs that saved the old Maximum preset (depth 38, which
+      // systematically missed trick gates) get the fixed depth 30. Only the
+      // untouched old preset values are rewritten; custom tuning is kept.
+      if (parsed.preset === 'max' && parsed.options && parsed.options.tries === 36 && parsed.options.depth === 38) {
+        parsed.options.depth = 30;
+      }
       base.options = sanitizeOptions(parsed.options || (PRESETS[base.preset] || {}).options);
+      if (parsed.ui && typeof parsed.ui === 'object') base.ui = parsed.ui;
       return base;
     } catch (e) { return defaultSettings(); }
   }
@@ -183,37 +198,65 @@
   var CSS = [
     '#vbm-root{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eef6f8}',
     '#vbm-root *{box-sizing:border-box}',
-    '#vbm-fab{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;border:1px solid #ffffff55;background:#0b2233d9;color:#eef6f8;border-radius:999px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px #0009;touch-action:none}',
-    '#vbm-fab.on{background:#14532dd9;border-color:#4ade80;color:#dcfce7}',
-    '#vbm-panel{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 56px);right:10px;width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - 76px);overflow-y:auto;background:#0b1e2bf2;border:1px solid #ffffff33;border-radius:16px;padding:14px 14px 16px;box-shadow:0 10px 40px #000c;touch-action:pan-y}',
-    '#vbm-panel h2{margin:0 0 2px;font-size:17px}',
-    '#vbm-panel .sub{margin:0 0 10px;font-size:12px;color:#9fc6d4;line-height:1.45}',
+    /* Floating button: draggable anywhere on screen (tap opens the panel). */
+    '#vbm-fab{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;border:1px solid #ffffff55;background:linear-gradient(135deg,#0e7490e6,#155e75e6);color:#eef6f8;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;letter-spacing:.2px;cursor:grab;box-shadow:0 6px 20px #000a;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .15s,box-shadow .15s}',
+    '#vbm-fab:active{cursor:grabbing;transform:scale(.96)}',
+    '#vbm-fab.on{background:linear-gradient(135deg,#16a34ae6,#166534e6);border-color:#4ade80;color:#dcfce7;box-shadow:0 6px 22px #16653499}',
+    '#vbm-fab.dragging{transition:none;opacity:.92;transform:none}',
+    /* Panel: header is the drag handle; body scrolls. */
+    '#vbm-panel{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 58px);right:10px;width:min(352px,calc(100vw - 20px));display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2436f7,#071624f7);border:1px solid #ffffff38;border-radius:18px;box-shadow:0 14px 44px #000d;overflow:hidden}',
+    '#vbm-panel:not([hidden]){animation:vbm-in .16s ease-out}',
+    '#vbm-panel.vbm-noanim{animation:none}',
+    '@keyframes vbm-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}',
+    '.vbm-head{display:flex;align-items:center;gap:8px;flex:none;padding:11px 12px;background:linear-gradient(135deg,#0e7490d9,#312e81c9);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}',
+    '.vbm-head:active{cursor:grabbing}',
+    '.vbm-title{font-size:15px;font-weight:900;letter-spacing:.2px;white-space:nowrap}',
+    '.vbm-draghint{color:#ffffff80;font-size:15px;line-height:1;cursor:grab}',
+    '.vbm-dot{width:9px;height:9px;border-radius:50%;background:#64748b;flex:none;margin-left:auto}',
+    '.vbm-dot.on{background:#4ade80;box-shadow:0 0 9px #4ade80;animation:vbm-pulse 1.6s ease-in-out infinite}',
+    '@keyframes vbm-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
+    '.vbm-status{font-size:11px;font-weight:900;letter-spacing:.9px;color:#bae6fd;flex:none}',
+    '.vbm-status.on{color:#86efac}',
+    '.vbm-close{width:28px;height:28px;flex:none;border-radius:50%;border:1px solid #ffffff40;background:#ffffff1a;color:#e2f4fb;font-size:13px;font-weight:900;cursor:pointer;line-height:1;padding:0}',
+    '.vbm-body{overflow-y:auto;padding:12px 14px 16px;max-height:calc(100dvh - 140px);touch-action:pan-y}',
+    '#vbm-panel .sub{margin:0 0 10px;font-size:12px;color:#9fc6d4;line-height:1.5}',
+    '.vbm-sect{font-size:11px;font-weight:900;letter-spacing:1.1px;text-transform:uppercase;color:#7dd3fc;margin:12px 0 6px}',
     '#vbm-panel .rowbtns{display:flex;gap:8px;margin:10px 0}',
-    '#vbm-panel button.big{flex:1;border:0;border-radius:10px;padding:11px 8px;font-size:14px;font-weight:800;cursor:pointer;background:#166534;color:#fff}',
-    '#vbm-panel button.big.off{background:#7f1d1d}',
-    '#vbm-panel button.ghost{flex:1;border:1px solid #ffffff44;border-radius:10px;padding:11px 8px;font-size:13px;font-weight:700;cursor:pointer;background:#ffffff14;color:#eef6f8}',
+    '#vbm-panel button.big{flex:1;border:0;border-radius:12px;padding:13px 8px;font-size:15px;font-weight:900;cursor:pointer;background:linear-gradient(135deg,#16a34a,#166534);color:#fff;min-height:46px;box-shadow:0 4px 14px #16653466}',
+    '#vbm-panel button.big.off{background:linear-gradient(135deg,#b91c1c,#7f1d1d);box-shadow:0 4px 14px #7f1d1d66}',
+    '#vbm-panel button.ghost{flex:1;border:1px solid #ffffff44;border-radius:12px;padding:12px 8px;font-size:13px;font-weight:800;cursor:pointer;background:#ffffff14;color:#eef6f8;min-height:46px}',
     '#vbm-panel button.wide{width:100%;margin:0 0 10px}',
-    '#vbm-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}',
-    '#vbm-chips button{border:1px solid #ffffff38;background:#ffffff12;color:#cfe9f2;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}',
-    '#vbm-chips button.on{background:#0ea5b7;color:#fff;border-color:#0ea5b7}',
-    '#vbm-hint{font-size:12px;color:#9fc6d4;line-height:1.45;margin:4px 0 2px;min-height:17px}',
+    '#vbm-panel button:active{transform:scale(.97)}',
+    '#vbm-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}',
+    '#vbm-chips button{border:1px solid #ffffff38;background:#ffffff10;color:#cfe9f2;border-radius:999px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer;min-height:36px}',
+    '#vbm-chips button.on{background:linear-gradient(135deg,#0891b2,#0e7490);color:#fff;border-color:#67e8f9;box-shadow:0 3px 10px #0e749066}',
+    '#vbm-hint{font-size:12px;color:#9fc6d4;line-height:1.5;margin:4px 0 2px;min-height:17px}',
     '#vbm-panel details{margin-top:10px;border-top:1px solid #ffffff22;padding-top:8px}',
-    '#vbm-panel summary{cursor:pointer;font-size:13px;font-weight:700;color:#bae6fd}',
-    '.vbm-opt{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px}',
+    '#vbm-panel summary{cursor:pointer;font-size:13px;font-weight:800;color:#bae6fd;padding:4px 0}',
+    '.vbm-opt{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:13px}',
     '.vbm-opt label{flex:0 0 128px;color:#d7eef5}',
-    '.vbm-opt input[type=range]{flex:1;min-width:60px;accent-color:#22d3ee}',
-    '.vbm-opt .val{flex:0 0 44px;text-align:right;font-variant-numeric:tabular-nums;color:#7dd3fc;font-weight:700}',
-    '.vbm-opt input[type=checkbox]{width:18px;height:18px;accent-color:#22d3ee;flex:0 0 auto}',
-    '.vbm-warn{display:none;margin:8px 0;padding:8px 10px;border-radius:10px;background:#451a03;color:#fed7aa;font-size:12px;line-height:1.45}',
+    '.vbm-opt input[type=range]{flex:1;min-width:60px;accent-color:#22d3ee;height:28px}',
+    '.vbm-opt .val{flex:0 0 44px;text-align:right;font-variant-numeric:tabular-nums;color:#7dd3fc;font-weight:800}',
+    '.vbm-opt input[type=checkbox]{width:20px;height:20px;accent-color:#22d3ee;flex:0 0 auto}',
+    '.vbm-opt select{background:#0b2233;color:#eef6f8;border:1px solid #ffffff44;border-radius:8px;padding:7px 8px;font-size:13px;font-weight:700}',
+    '.vbm-warn{display:none;margin:8px 0;padding:10px 12px;border-radius:10px;background:#451a03;color:#fed7aa;font-size:12px;line-height:1.5;border:1px solid #f59e0b66}',
     '.vbm-warn.show{display:block}',
-    '#vbm-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:10px 0 2px;font-size:12.5px}',
+    /* Live collectible progress bars (cubes / tricks / coins). */
+    '#vbm-bars{margin:8px 0 2px;display:grid;gap:6px}',
+    '.vbm-bar{display:flex;align-items:center;gap:8px;font-size:12px}',
+    '.vbm-bar .bl{flex:0 0 54px;color:#9fc6d4;font-weight:800}',
+    '.vbm-bar .bt{flex:1;height:9px;border-radius:99px;background:#ffffff1f;overflow:hidden}',
+    '.vbm-bar .bf{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22d3ee,#34d399);transition:width .35s ease}',
+    '.vbm-bar.trick .bf{background:linear-gradient(90deg,#f59e0b,#facc15)}',
+    '.vbm-bar .bv{flex:0 0 46px;text-align:right;font-weight:900;font-variant-numeric:tabular-nums}',
+    '#vbm-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0 2px;font-size:12.5px}',
     '#vbm-stats .k{color:#9fc6d4}',
     '#vbm-stats .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}',
     '#vbm-stats .full{grid-column:1/-1;text-align:center;color:#d7eef5;font-weight:700}',
     '#vbm-panel pre{font-size:10.5px;white-space:pre-wrap;word-break:break-word;color:#a5f3fc;background:#00000055;border-radius:8px;padding:8px;max-height:140px;overflow:auto}',
-    '#vbm-pill{pointer-events:none;position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);background:#0b2233cc;border:1px solid #ffffff33;color:#e0f2fe;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;display:none;max-width:calc(100vw - 20px)}',
+    '#vbm-pill{pointer-events:none;position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);background:#0b2233d9;border:1px solid #ffffff38;color:#e0f2fe;border-radius:999px;padding:8px 13px;font-size:12px;font-weight:800;display:none;max-width:calc(100vw - 20px);box-shadow:0 4px 14px #0009}',
     '#vbm-pill.show{display:block}',
-    '#vbm-toast{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 56px);background:#052e16e6;border:1px solid #4ade80;color:#dcfce7;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;display:none;max-width:calc(100vw - 32px);text-align:center}',
+    '#vbm-toast{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 56px);background:#052e16f0;border:1px solid #4ade80;color:#dcfce7;border-radius:12px;padding:10px 16px;font-size:13px;font-weight:700;display:none;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 8px 24px #000a}',
     '#vbm-toast.show{display:block}'
   ].join('');
 
@@ -226,6 +269,87 @@
   }
   function stop(e) { if (e) e.stopPropagation(); }
 
+  /* --------------------- draggable menu --------------------- *
+   * The FAB and the panel header can be dragged anywhere on screen.
+   * Positions persist in settings.ui ({fab:{x,y}, panel:{x,y}} as
+   * viewport left/top). A movement threshold distinguishes taps
+   * (toggle panel) from drags (suppress the following click). */
+  var suppressClickUntil = 0;
+
+  function viewportSize() {
+    var de = document.documentElement;
+    return {
+      w: (window.innerWidth || (de && de.clientWidth) || 360),
+      h: (window.innerHeight || (de && de.clientHeight) || 640)
+    };
+  }
+  function clampPos(x, y, w, h) {
+    var vp = viewportSize();
+    return {
+      x: Math.min(Math.max(0, x), Math.max(0, vp.w - (w || 0))),
+      y: Math.min(Math.max(0, y), Math.max(0, vp.h - (h || 0)))
+    };
+  }
+  function setPos(elm, x, y) {
+    var r = elm.getBoundingClientRect();
+    var p = clampPos(x, y, r.width, r.height);
+    elm.style.left = p.x + 'px';
+    elm.style.top = p.y + 'px';
+    elm.style.right = 'auto';
+    elm.style.bottom = 'auto';
+  }
+  function savedPos(key) {
+    var p = settings.ui && settings.ui[key];
+    return p && isFinite(p.x) && isFinite(p.y) ? { x: p.x, y: p.y } : null;
+  }
+  function storePos(key, elm) {
+    var r = elm.getBoundingClientRect();
+    settings.ui = settings.ui || {};
+    settings.ui[key] = { x: Math.round(r.left), y: Math.round(r.top) };
+    saveSettings();
+  }
+  function applySavedPos(elm, key) {
+    var p = savedPos(key);
+    if (p) setPos(elm, p.x, p.y);
+  }
+  function makeDraggable(handle, target, key, ignoreFn) {
+    var dragging = false, moved = false, startX = 0, startY = 0, baseL = 0, baseT = 0;
+    handle.addEventListener('pointerdown', function (e) {
+      stop(e);
+      if (ignoreFn && ignoreFn(e)) return;
+      var r = target.getBoundingClientRect();
+      baseL = r.left; baseT = r.top;
+      startX = e.clientX; startY = e.clientY;
+      dragging = true; moved = false;
+      try { if (handle.setPointerCapture && e.pointerId !== undefined) handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      if (!moved && Math.abs(dx) + Math.abs(dy) >= 7) {
+        moved = true;
+        target.classList.add('dragging');
+        target.classList.add('vbm-noanim'); // stop entrance animation fighting the drag (and replaying after)
+        if (e.preventDefault) e.preventDefault();
+      }
+      if (moved) {
+        var p = clampPos(baseL + dx, baseT + dy, target.offsetWidth, target.offsetHeight);
+        target.style.left = p.x + 'px';
+        target.style.top = p.y + 'px';
+        target.style.right = 'auto';
+        target.style.bottom = 'auto';
+      }
+    });
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      target.classList.remove('dragging');
+      if (moved) { storePos(key, target); suppressClickUntil = Date.now() + 400; }
+    }
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+  }
+
   function buildUI() {
     if (root) return;
     root = el('div', '', document.body);
@@ -236,9 +360,12 @@
     fab = el('button', '', root, '🤖 Bot');
     fab.id = 'vbm-fab';
     fab.type = 'button';
-    fab.addEventListener('pointerdown', stop);
+    fab.title = 'Tap to open the bot menu — drag to move';
+    // Draggable: tap toggles the panel, drag repositions the button anywhere.
+    makeDraggable(fab, fab, 'fab', null);
     fab.addEventListener('click', function (e) {
       stop(e);
+      if (Date.now() < suppressClickUntil) return; // was a drag, not a tap
       togglePanel();
     });
 
@@ -249,16 +376,36 @@
       panel.addEventListener(t, stop);
     });
 
-    var title = el('h2', '', panel, '🤖 Bot plays — legit');
-    var sub = el('p', 'sub', panel,
+    // Draggable header: title, live status dot/text, close button.
+    var head = el('div', 'vbm-head', panel);
+    head.id = 'vbm-head';
+    head.title = 'Drag to move the menu';
+    el('span', 'vbm-title', head, '🤖 Bot Menu');
+    el('span', 'vbm-draghint', head, '⠿');
+    els.statusDot = el('span', 'vbm-dot', head);
+    els.statusDot.id = 'vbm-status-dot';
+    els.statusText = el('span', 'vbm-status', head, 'BOT OFF');
+    els.statusText.id = 'vbm-status-text';
+    var closeBtn = el('button', 'vbm-close', head, '✕');
+    closeBtn.type = 'button';
+    closeBtn.title = 'Close menu';
+    closeBtn.addEventListener('click', function (e) { stop(e); panel.hidden = true; });
+    makeDraggable(head, panel, 'panel', function (e) {
+      return e.target && e.target.closest && e.target.closest('button');
+    });
+
+    var panelBody = el('div', 'vbm-body', panel);
+    var sub = el('p', 'sub', panelBody,
       'The game\u2019s own planner bot drives with normal inputs only: it runs, jumps, vaults, wall-runs, ' +
       'slides, grabs speed boosts and platform rides, and collects cubes, tricks and coins by really passing ' +
-      'through them. No teleporting, no free pickups, no time tricks.');
+      'through them. No teleporting, no free pickups, no time tricks. ' +
+      'Drag the 🤖 button or this panel\\u2019s header to move the menu — positions are remembered.');
 
-    var chips = el('div', '', panel); chips.id = 'vbm-chips';
-    var hint = el('div', '', panel); hint.id = 'vbm-hint';
+    el('div', 'vbm-sect', panelBody, 'Preset');
+    var chips = el('div', '', panelBody); chips.id = 'vbm-chips';
+    var hint = el('div', '', panelBody); hint.id = 'vbm-hint';
     Object.keys(PRESETS).forEach(function (key) {
-      var b = el('button', '', chips, PRESETS[key].label);
+      var b = el('button', '', chips, (PRESETS[key].icon ? PRESETS[key].icon + ' ' : '') + PRESETS[key].label);
       b.type = 'button';
       b.dataset.preset = key;
       b.addEventListener('click', function (ev) {
@@ -271,7 +418,7 @@
       });
     });
 
-    var row = el('div', 'rowbtns', panel);
+    var row = el('div', 'rowbtns', panelBody);
     var toggleBtn = el('button', 'big', row, '▶ Bot ON');
     toggleBtn.id = 'vbm-toggle'; toggleBtn.type = 'button';
     var applyBtn = el('button', 'ghost', row, 'Apply &amp; restart');
@@ -294,7 +441,7 @@
     // (Editor Developer Mode, Bot plays, All heroes/levels, record runs,
     // payments/push/progress tools, ...). On desktop the panel also opens
     // with the `~` (Backquote) key and from Settings → CHEATS.
-    var devBtn = el('button', 'ghost wide', panel, '🛠 Developer mode: secret cheat panel');
+    var devBtn = el('button', 'ghost wide', panelBody, '🛠 Developer mode: secret cheat panel');
     devBtn.id = 'vbm-devmode'; devBtn.type = 'button';
     devBtn.addEventListener('click', function (e) {
       stop(e);
@@ -303,13 +450,13 @@
       else toast('Developer mode is locked: enable the “Unlock developer mode” patch in Morphe and re-apply.');
     });
 
-    var warn = el('div', 'vbm-warn', panel,
+    var warn = el('div', 'vbm-warn', panelBody,
       '⚠ Rewind budget is above 0: after a death the bot may roll the run state back and retry. ' +
       'That is practice mode — not a first-try run. Set it to 0 for legit first-try play.');
     warn.id = 'vbm-warn';
     els.warn = warn;
 
-    var adv = el('details', '', panel);
+    var adv = el('details', '', panelBody);
     el('summary', '', adv, 'Bot tuning (advanced)');
     var body = el('div', '', adv);
 
@@ -382,16 +529,18 @@
     grainWrap.appendChild(grainSel);
     els.opt_grain = grainSel;
 
-    var statsWrap = el('div', '', panel);
+    var statsWrap = el('div', '', panelBody);
     statsWrap.style.marginTop = '12px';
     el('div', '', statsWrap, '<b>Live run</b>').style.fontSize = '13px';
+    var bars = el('div', '', statsWrap); bars.id = 'vbm-bars';
+    els.bars = bars;
     var grid = el('div', '', statsWrap); grid.id = 'vbm-stats';
     els.stats = grid;
     var raw = el('details', '', statsWrap);
     el('summary', '', raw, 'Raw bot stats');
     els.rawStats = el('pre', '', raw, '—');
 
-    var note = el('p', 'sub', panel,
+    var note = el('p', 'sub', panelBody,
       'Settings apply at the next run start (“Apply &amp; restart”). Classic and hard-mode levels use the same ' +
       'planner — it reads the live level geometry, authored control hints, moving platforms and the hunter, ' +
       'competition-style, every run. The planner is stochastic: stronger presets raise the chance of a clean ' +
@@ -404,6 +553,17 @@
     toastEl = el('div', '', root);
     toastEl.id = 'vbm-toast';
 
+    // Restore dragged positions; keep everything on-screen after resizes.
+    applySavedPos(fab, 'fab');
+    window.addEventListener('resize', function () {
+      [fab, panel].forEach(function (elm) {
+        if (elm && elm.style.left) {
+          var r = elm.getBoundingClientRect();
+          setPos(elm, r.left, r.top);
+        }
+      });
+    });
+
     syncControls();
     syncToggleUI();
     refreshStats();
@@ -412,7 +572,12 @@
   function togglePanel() {
     if (!panel) return;
     panel.hidden = !panel.hidden;
-    if (!panel.hidden) refreshStats();
+    if (!panel.hidden) {
+      panel.classList.remove('vbm-noanim'); // replay entrance animation on open
+      // Apply the saved drag position now that the panel has real dimensions.
+      if (!panel.style.left) applySavedPos(panel, 'panel');
+      refreshStats();
+    }
   }
 
   function syncPresetChips() {
@@ -458,6 +623,11 @@
       els.toggleBtn.textContent = on ? '⏸ Bot OFF' : '▶ Bot ON';
       els.toggleBtn.classList.toggle('off', on);
     }
+    if (els.statusDot) els.statusDot.classList.toggle('on', on);
+    if (els.statusText) {
+      els.statusText.textContent = on ? 'BOT ON' : 'BOT OFF';
+      els.statusText.classList.toggle('on', on);
+    }
     if (pill) pill.classList.toggle('show', on && !!hud);
   }
 
@@ -484,6 +654,11 @@
     row('Bot state', botIsOn() ? 'playing' : 'off');
     row('Level', (ie && ie.name) || '—');
     if (st) {
+      out.counts = {
+        bonus: [st.bonus.size, totals.bonus],
+        trick: [st.tricks.size, totals.trick],
+        coin: [st.coins.size, totals.coin]
+      };
       row('Animation', st.name || '—');
       row('Cubes', st.bonus.size + ' / ' + (totals.bonus !== undefined ? totals.bonus : '?'));
       row('Tricks', st.tricks.size + ' / ' + (totals.trick !== undefined ? totals.trick : '?'));
@@ -509,14 +684,32 @@
     return out;
   }
 
+  function renderBars(counts) {
+    if (!els.bars) return;
+    if (!counts) { els.bars.innerHTML = ''; return; }
+    function bar(label, cls, pair) {
+      var have = pair[0], total = pair[1];
+      var pct = total ? Math.min(100, Math.round(100 * have / total)) : 0;
+      return '<div class="vbm-bar ' + cls + '"><span class="bl">' + label + '</span>' +
+        '<span class="bt"><span class="bf" style="width:' + pct + '%"></span></span>' +
+        '<span class="bv">' + have + '/' + (total === undefined ? '?' : total) + '</span></div>';
+    }
+    els.bars.innerHTML =
+      bar('Cubes', '', counts.bonus) +
+      bar('Tricks', 'trick', counts.trick) +
+      bar('Coins', '', counts.coin);
+  }
+
   function refreshStats() {
     if (!els.stats) return;
     var s = collectStats();
     if (!s.ready) {
       els.stats.innerHTML = '<div class="full">Start any level to see live bot stats.</div>';
       if (els.rawStats) els.rawStats.textContent = '—';
+      renderBars(null);
       return;
     }
+    renderBars(s.counts);
     els.stats.innerHTML = s.rows.map(function (r) {
       return '<div class="k">' + escapeHtml(r[0]) + '</div><div class="v">' + escapeHtml(r[1]) + '</div>';
     }).join('');

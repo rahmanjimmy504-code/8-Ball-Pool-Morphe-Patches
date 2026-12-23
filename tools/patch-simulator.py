@@ -37,6 +37,12 @@ MENU_RESOURCE = ROOT / "patches" / "src" / "main" / "resources" / "vector-bot-me
 REPLACEMENTS = [
     (
         LEVEL_JS,
+        "da={bonus:25e3,trick:18e3,gate:12e3",
+        "da={bonus:25e3,trick:40e3,gate:12e3",
+        "planner trick weight",
+    ),
+    (
+        LEVEL_JS,
         "tries:14,depth:22,commit:5})",
         "tries:14,depth:22,commit:5,...((globalThis.__vectorBotOptions&&globalThis.__vectorBotOptions())||{})})",
         "live bot options",

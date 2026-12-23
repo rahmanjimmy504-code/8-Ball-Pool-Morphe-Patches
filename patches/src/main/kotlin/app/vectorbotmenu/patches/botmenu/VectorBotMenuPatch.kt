@@ -22,7 +22,10 @@ private const val MENU_JS_RESOURCE = "vector-bot-menu.js"
  *    whitelisted keys only: tries/depth/commit/grain/budget/aim/ride/detour/
  *    chaseCap/retries/patience/mark/keep) into the live bot call, after the
  *    shipped `tries:14, depth:22, commit:5` defaults so the menu wins.
- *    The bot plays with the game's own inputs only — it never teleports,
+ *    It also raises the planner's trick score weight (18k → 40k, above the
+ *    25k bonus-cube weight): shipped, a cube literally outbids a trick gate,
+ *    so on lines where both cannot be earned the bot systematically skipped
+ *    tricks. The bot plays with the game's own inputs only — it never teleports,
  *    grants pickups or otherwise edits run state. Budget 0 (the menu default)
  *    disables the bot's state-rewind after death, i.e. legit first-try play.
  * 2. Registers the freshly created bot/hero/world/level with the menu
@@ -78,6 +81,16 @@ val vectorBotMenuPatch = patch(
             )
         }
         var level = levelFile.readText()
+        // Trick gates must outbid bonus cubes in the planner's scoring
+        // (shipped trick:18e3 < bonus:25e3 made the bot skip tricks whenever
+        // a line could not earn both; verified headlessly against the game's
+        // own simulation/planner on real levels).
+        level = replaceOnce(
+            level,
+            "da={bonus:25e3,trick:18e3,gate:12e3",
+            "da={bonus:25e3,trick:40e3,gate:12e3",
+            "planner trick weight"
+        )
         level = replaceOnce(
             level,
             "tries:14,depth:22,commit:5})",
