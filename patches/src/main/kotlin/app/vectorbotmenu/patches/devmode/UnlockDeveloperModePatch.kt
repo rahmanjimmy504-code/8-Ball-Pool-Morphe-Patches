@@ -66,7 +66,17 @@ val unlockDeveloperModePatch = patch(
     compatibleWith(COMPATIBILITY_VECTOR)
 
     execute {
-        val gateFile = resourceFile(CHEAT_GATE_JS, false)
+        // copy=true (the default) extracts the existing file from the APK
+        // before we read it. copy=false would return a not-yet-decoded path
+        // that does not exist under on-request decoding (Morphe Manager),
+        // failing with FileNotFoundException.
+        val gateFile = resourceFile(CHEAT_GATE_JS)
+        if (!gateFile.exists()) {
+            throw PatchException(
+                "Vector developer mode patch: $CHEAT_GATE_JS not found in the input APK. " +
+                    "Apply this patch to the Vector 3.2.0 .apks bundle (base.apk), not a split APK."
+            )
+        }
         val source = gateFile.readText()
         val anchor =
             "function a(){return globalThis.VECTOR_BUILD_TYPE===\"dev\"||" +
