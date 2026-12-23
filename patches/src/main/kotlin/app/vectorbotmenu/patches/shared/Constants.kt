@@ -9,7 +9,8 @@ object Constants {
         name = "Vector Free",
         packageName = "com.nekki.vector",
         apkFileType = ApkFileType.APKS,
-        appIconColor = 0xFF0B3D54,
+        // 0xFF0B3D54 overflows Int (Kotlin would infer Long); toInt() keeps the ARGB value.
+        appIconColor = 0xFF0B3D54.toInt(),
         targets = listOf(
             // Version the patch anchors were verified against.
             AppTarget(
