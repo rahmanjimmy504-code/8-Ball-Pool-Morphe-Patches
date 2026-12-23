@@ -26,8 +26,13 @@ What the patch does:
    genuinely first-try.
 2. Registers the live bot/hero/world with the menu for live stats.
 3. Adds `assets/www/vector-bot-menu.js` (floating "🤖 Bot" button +
-   panel: presets, Bot ON/OFF, tuning sliders, live cube/trick/coin/death
-   counters) and loads it before `level.js`. Settings persist per device.
+   panel: presets, Bot ON/OFF, tuning sliders, live cube/trick/coin
+   progress bars and counters) and loads it before `level.js`. Both the
+   button and the panel header can be dragged anywhere on screen;
+   positions persist per device, as do all settings.
+4. Raises the planner's trick score weight above the bonus-cube weight
+   (shipped trick 18k < bonus 25k made the bot skip trick gates whenever
+   a line couldn't earn both).
 
 Every change is anchored to an exact unique string in the 3.2.0 game
 files; if a future game update moves them, the patch fails loudly
@@ -37,7 +42,7 @@ instead of corrupting the game.
 
 | Preset | Tuning | Notes |
 | --- | --- | --- |
-| **Maximum — all cubes & tricks** (default) | tries 36, depth 38, commit 4, puzzle chase 20000, budget 0 | Deepest planning; best odds of collecting everything, first try. Heaviest CPU. |
+| **Maximum — all cubes & tricks** (default) | tries 36, depth 30, commit 4, puzzle chase 20000, budget 0 | Deepest planning with trick gates prioritized over cubes. Heaviest CPU; best completion odds. (Depth 38 was tried first but systematically missed trick gates.) |
 | Legit Pro (lighter CPU) | tries 20, depth 26, commit 5, budget 0 | Balanced. |
 | Speedrun | tries 16, depth 24, commit 4, no detours, budget 0 | Fast lines, speed boosts first. |
 | Developer default | tries 14, depth 22, commit 5, **budget 400**, no aim/ride/detour | Exactly as the game ships it (may rewind after death). |
