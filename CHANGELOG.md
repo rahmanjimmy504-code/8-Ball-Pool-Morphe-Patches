@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.0.0...v1.0.1) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* extract existing assets with resourceFile copy=true before reading ([00b21d5](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/00b21d5532b286d4f14b1e3e45e906c4f5c2eb49))
+
 ## 1.0.0 (2026-12-23)
 
 ### ✨ New Features
