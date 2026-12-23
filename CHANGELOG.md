@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.1...v1.1.2) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* Maximum depth 28->30 for Classic 1-1 cubes; Ultra widened ([2f0b3aa](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/2f0b3aa31882f5fb107058f42518e99588b9d5e5))
+
 ## [1.1.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.0...v1.1.1) (2026-12-23)
 
 ### 🐛 Bug Fixes
