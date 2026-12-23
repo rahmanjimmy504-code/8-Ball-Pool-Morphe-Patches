@@ -57,18 +57,20 @@
     max: {
       icon: '🏆',
       label: 'Maximum — all cubes & tricks (recommended)',
-      // Rebalanced for weaker devices: 36/30/4 (old Maximum) stuttered badly
-      // on low-end tablets. 28 tries/depth 28/commit 5 keeps the trick +
-      // completion results on validation levels at ~half the planning cost
-      // (depth 38 of the very first preset systematically missed trick gates).
+      // Rebalanced for weaker devices: 36/30/4 (first Maximum) stuttered badly
+      // on low-end tablets. 28 tries/depth 30/commit 5 keeps completion at
+      // ~60% of that planning cost. Depth matters per level: 38 systematically
+      // missed trick gates; 28 missed a detour cube on Classic 1-1 that 30
+      // gets reliably. Validated headlessly (Story 01 perfect, Bonus 02 all
+      // tricks, Story 02 perfect).
       hint: 'Deep planning with long cube/trick chases at about half the CPU of Ultra. Best balance for weaker devices.',
-      options: { tries: 28, depth: 28, commit: 5, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
+      options: { tries: 28, depth: 30, commit: 5, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
     },
     ultra: {
       icon: '🔥',
       label: 'Ultra — max quality (heavy CPU)',
-      hint: 'Original Maximum tuning: most rollouts per think. Best split-second decisions on sticky levels, but can stutter on weaker devices.',
-      options: { tries: 36, depth: 30, commit: 4, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
+      hint: 'Widest search per think (36 tries, depth 32): most reliable cube/trick completion incl. sticky levels, but can stutter on weaker devices.',
+      options: { tries: 36, depth: 32, commit: 5, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
     },
     speed: {
       icon: '🚀',
@@ -122,16 +124,20 @@
       var base = defaultSettings();
       base.enabled = !!parsed.enabled;
       if (parsed.preset && PRESETS[parsed.preset]) base.preset = parsed.preset;
-      // Migrations for saved Maximum presets (only untouched old preset values
-      // are rewritten; custom tuning is kept):
-      //  - depth 38 (v1.0.x): systematically missed trick gates -> rebalanced.
-      //  - 36/30/4 (v1.1.x): completes everything but stutters on weak devices
-      //    -> new lighter Maximum (28/28/5). Ultra keeps the old tuning.
-      if (parsed.preset === 'max' && parsed.options && parsed.options.tries === 36 && parsed.options.commit === 4 &&
+      // Migrations for saved presets (only untouched old preset values are
+      // rewritten; custom tuning is kept):
+      //  - max 36/38/4 or 36/30/4: stuttered on weak devices -> lighter Maximum.
+      //  - max 28/28/5: missed a detour cube on Classic 1-1 -> depth 30.
+      //  - ultra 36/30/4: superseded by wider 36/32/5.
+      if (parsed.options && parsed.preset === 'max' && parsed.options.commit === 4 && parsed.options.tries === 36 &&
           (parsed.options.depth === 38 || parsed.options.depth === 30)) {
-        parsed.options.tries = 28;
-        parsed.options.depth = 28;
-        parsed.options.commit = 5;
+        parsed.options.tries = 28; parsed.options.depth = 30; parsed.options.commit = 5;
+      } else if (parsed.options && parsed.preset === 'max' && parsed.options.tries === 28 &&
+          parsed.options.depth === 28 && parsed.options.commit === 5) {
+        parsed.options.depth = 30;
+      } else if (parsed.options && parsed.preset === 'ultra' && parsed.options.tries === 36 &&
+          parsed.options.depth === 30 && parsed.options.commit === 4) {
+        parsed.options.depth = 32; parsed.options.commit = 5;
       }
       base.options = sanitizeOptions(parsed.options || (PRESETS[base.preset] || {}).options);
       if (parsed.ui && typeof parsed.ui === 'object') base.ui = parsed.ui;

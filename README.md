@@ -46,8 +46,8 @@ instead of corrupting the game.
 
 | Preset | Tuning | Notes |
 | --- | --- | --- |
-| **Maximum — all cubes & tricks** (default) | tries 28, depth 28, commit 5, puzzle chase 20000, budget 0 | Deep planning with trick gates prioritized over cubes at ~half the CPU of Ultra. (Depth 38 systematically missed trick gates; 36/30/4 stuttered on weaker devices.) |
-| Ultra — max quality (heavy CPU) | tries 36, depth 30, commit 4, puzzle chase 20000, budget 0 | Most rollouts per think; best split-second decisions on sticky levels. Can stutter on weaker devices. |
+| **Maximum — all cubes & tricks** (default) | tries 28, depth 30, commit 5, puzzle chase 20000, budget 0 | Deep planning with trick gates prioritized over cubes at a fraction of Ultra's CPU. Validated: Classic 1-1 perfect, Bonus 02 all tricks. (Depth 38 missed trick gates; depth 28 missed a Classic 1-1 detour cube; 36/30/4 stuttered on weaker devices.) |
+| Ultra — max quality (heavy CPU) | tries 36, depth 32, commit 5, puzzle chase 20000, budget 0 | Widest search per think; most reliable completion incl. sticky levels (validated perfect on Classic 1-1 and Reskin Bonus 09). Can stutter on weaker devices. |
 | Legit Pro (lighter CPU) | tries 20, depth 26, commit 5, budget 0 | Balanced. |
 | Speedrun | tries 16, depth 24, commit 4, no detours, budget 0 | Fast lines, speed boosts first. |
 | Developer default | tries 14, depth 22, commit 5, **budget 400**, no aim/ride/detour | Exactly as the game ships it (may rewind after death). |
