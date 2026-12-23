@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T13:45:32",
-  "description": "## [1.1.2](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.1...v1.1.2) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* Maximum depth 28->30 for Classic 1-1 cubes; Ultra widened ([2f0b3aa](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/2f0b3aa31882f5fb107058f42518e99588b9d5e5))",
-  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.1.2/patches-1.1.2.mpp",
+  "created_at": "2026-12-23T14:36:15",
+  "description": "## [1.2.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.2...v1.2.0) (2026-12-23)\n\n### ✨ New Features\n\n* trained routes — offline-trained invisible trajectories per level ([29edf67](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/29edf6743a6e70fe3e3710f6bc27b3330f8e044e))",
+  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.2.0/patches-1.2.0.mpp",
   "signature_download_url": "",
-  "version": "1.1.2"
+  "version": "1.2.0"
 }
