@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T11:38:18",
-  "description": "## 1.0.0 (2026-12-23)\n\n### ✨ New Features\n\n* unlock full secret developer mode ([d8dceb0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/d8dceb0654e1be00e1db9a33b7efe60de56f9b96))\n* Vector bot menu Morphe patch (legit first-try autoplay) ([6cbbf7a](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/6cbbf7a28b377de77a7e5ccc45368f3377b2d514))\n\n### 🐛 Bug Fixes\n\n* appIconColor hex literal overflows Int, breaking release build ([264b719](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/264b7197e48ad1e64d995cf722d4d0f9c6a28a98))\n* appIconColor must be 0xRRGGBB (alpha byte 0x00) ([8493ea9](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/8493ea919d3936e56f454b8510bf02202b040ffa))",
-  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.0.0/patches-1.0.0.mpp",
+  "created_at": "2026-12-23T11:51:20",
+  "description": "## [1.0.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.0.0...v1.0.1) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* extract existing assets with resourceFile copy=true before reading ([00b21d5](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/00b21d5532b286d4f14b1e3e45e906c4f5c2eb49))",
+  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.0.1/patches-1.0.1.mpp",
   "signature_download_url": "",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
