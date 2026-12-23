@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.2...v1.2.0) (2026-12-23)
+
+### ✨ New Features
+
+* trained routes — offline-trained invisible trajectories per level ([29edf67](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/29edf6743a6e70fe3e3710f6bc27b3330f8e044e))
+
 ## [1.1.2](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.1...v1.1.2) (2026-12-23)
 
 ### 🐛 Bug Fixes
