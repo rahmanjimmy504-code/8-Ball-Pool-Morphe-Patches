@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Simulate the 'Bot menu (legit autoplay)' Morphe patch without Android tooling.
+"""Simulate both Morphe patches without Android tooling.
 
-Reads assets/www/level.js and assets/www/index.html from a Vector 3.2.0
-base.apk, applies exactly the same anchored replacements the Kotlin patch
-performs, writes the patched files to --out, and verifies:
+Reads assets/www/level.js, assets/www/index.html and assets/www/cheat-gate.js
+from a Vector 3.2.0 base.apk, applies exactly the same anchored replacements
+the Kotlin patches perform ('Bot menu (legit autoplay)' and
+'Unlock developer mode (secret cheats)'), writes the patched files to --out,
+and verifies:
   * every anchor occurs exactly once in the untouched game files;
-  * the patched level.js still parses as a valid ES module;
-  * the menu script parses as a classic script and ships byte-identical.
+  * the patched level.js and cheat-gate.js still parse as valid ES modules;
+  * the menu script parses as a classic script and ships byte-identical;
+  * the patched cheat gate really unlocks developer mode: importing it with
+    stubbed browser globals reports devBuild()/cheatsAllowed() === true,
+    editorDevMode() === true and devQuery() reflecting ?bot&try&edit.
 
 Requires: python3 and node. Exit code 0 = all checks passed.
 
@@ -24,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 LEVEL_JS = "assets/www/level.js"
 INDEX_HTML = "assets/www/index.html"
+CHEAT_GATE_JS = "assets/www/cheat-gate.js"
 MENU_JS_PATH = "assets/www/vector-bot-menu.js"
 MENU_RESOURCE = ROOT / "patches" / "src" / "main" / "resources" / "vector-bot-menu.js"
 
@@ -46,6 +52,13 @@ REPLACEMENTS = [
         '<script type="module" src="level.js"></script>',
         '<script src="vector-bot-menu.js"></script>\n    <script type="module" src="level.js"></script>',
         "index.html level.js script tag",
+    ),
+    # Mirrors UnlockDeveloperModePatch.kt exactly.
+    (
+        CHEAT_GATE_JS,
+        'function a(){return globalThis.VECTOR_BUILD_TYPE==="dev"||E(globalThis.location?.href??"",{built:!!globalThis.VECTOR_BUILD})}',
+        "function a(){return!0}",
+        "devBuild() always true (developer mode unlock)",
     ),
 ]
 
@@ -73,12 +86,13 @@ def main() -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
+    needed_files = (LEVEL_JS, INDEX_HTML, CHEAT_GATE_JS)
     with zipfile.ZipFile(args.apk) as zf:
         names = set(zf.namelist())
-        for needed in (LEVEL_JS, INDEX_HTML):
+        for needed in needed_files:
             if needed not in names:
                 raise SystemExit(f"FAIL: {needed} missing from {args.apk}")
-        files = {name: zf.read(name).decode("utf-8") for name in (LEVEL_JS, INDEX_HTML)}
+        files = {name: zf.read(name).decode("utf-8") for name in needed_files}
 
     menu_js = MENU_RESOURCE.read_text(encoding="utf-8")
 
@@ -88,6 +102,7 @@ def main() -> int:
 
     (out / "level.js").write_text(files[LEVEL_JS], encoding="utf-8")
     (out / "index.html").write_text(files[INDEX_HTML], encoding="utf-8")
+    (out / "cheat-gate.js").write_text(files[CHEAT_GATE_JS], encoding="utf-8")
     (out / "vector-bot-menu.js").write_text(menu_js, encoding="utf-8")
 
     # Verify the patched game script still parses as an ES module.
@@ -103,6 +118,54 @@ def main() -> int:
     if r.returncode != 0:
         raise SystemExit(f"FAIL: patched level.js does not parse:\n{r.stderr[:2000]}")
     print("patched level.js parses OK")
+
+    # Verify the patched cheat gate still parses as an ES module.
+    r = subprocess.run(
+        ["node", "--experimental-vm-modules", "-e", check.replace("level.js parses OK", "cheat-gate.js parses OK"),
+         str(out / "cheat-gate.js")],
+        capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"FAIL: patched cheat-gate.js does not parse:\n{r.stderr[:2000]}")
+    print("patched cheat-gate.js parses OK")
+
+    # Functional check: with production-like globals (built stamp set, remote
+    # origin, empty localStorage grants), the patched gate must report dev
+    # mode on and devQuery() must reflect ?bot&try&edit.
+    gate_check = """
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+globalThis.location = { href: 'https://prod.example/index.html?bot&try&edit', search: '?bot&try&edit' };
+globalThis.VECTOR_BUILD = 'vector-android-free';
+globalThis.dispatchEvent = () => true;
+globalThis.addEventListener = () => {};
+globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
+(async () => {
+  const m = await import('file://' + process.argv[1]);
+  const q = m.devQuery();
+  const exposed = m.exposeDebug('__vector_test_scene', () => ({ level: 'scene-ok' }));
+  const result = {
+    devBuild: m.devBuild(),
+    cheatsAllowed: m.cheatsAllowed(),
+    editorDevMode: m.editorDevMode(),
+    publishFree: m.publishFree(),
+    queryBot: q.has('bot'), queryTry: q.has('try'), queryEdit: q.has('edit'),
+    exposeDebugPublished: globalThis.__vector_test_scene?.level === 'scene-ok' && exposed?.level === 'scene-ok',
+  };
+  console.log(JSON.stringify(result));
+  if (!Object.values(result).every(Boolean)) process.exit(3);
+})().catch((e) => { console.error(e); process.exit(4); });
+"""
+    r = subprocess.run(["node", "-e", gate_check, str((out / "cheat-gate.js").resolve())],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(
+            f"FAIL: patched cheat gate did not unlock developer mode "
+            f"(exit {r.returncode}):\n{r.stdout[:500]}\n{r.stderr[:1500]}")
+    print(f"developer mode unlock verified: {r.stdout.strip()}")
 
     # Verify the menu script parses.
     check_menu = (

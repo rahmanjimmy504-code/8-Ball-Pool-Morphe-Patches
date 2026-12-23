@@ -45,6 +45,37 @@ instead of corrupting the game.
 The bot is generic: it plans against the loaded level data, so it adapts
 to classic, hard, hunter and event levels with no per-level scripts.
 
+### Unlock developer mode (secret cheats)
+
+Vector ships a complete developer mode — cheat panel, debug object and
+dev URL flags — but locks it behind `devBuild()` / `cheatsAllowed()` in
+`assets/www/cheat-gate.js` (dev builds and localhost only). This patch
+makes `devBuild()` always true, which unlocks the whole chain because
+`cheatsAllowed()` is defined on top of it:
+
+- **Secret cheat panel** (`cheats-panel.js`, shipped in the APK): 40+
+  developer entries across Progress / Run / VFX / Payments / Popups /
+  Push / Debug / Native — e.g. "Bot plays", "Editor Developer Mode",
+  "All heroes", "All levels on 3 stars", "FULL", "Record runs",
+  "Copy logs", payment & push simulators, progress tools. Open it from
+  **Settings → CHEATS**, the `` ` `` (Backquote) key, `VECTOR_CHEATS.toggle()`
+  in a console, or the bot menu's **🛠 Developer mode** button.
+- **`window.scene` debug object** (level / hero / world / bot / stepping
+  helpers) and `window.VECTOR_PROGRESS_POPUP`, previously deleted in prod.
+- **Dev URL flags** actually take effect: `?bot`, `?try`, `?edit`,
+  `?nolocations`, `?remake`, `?pad`, `?debugrec`, … (the cheat panel's
+  toggles persist through these).
+- **Editor Developer Mode** on by default, publish-free and editor-event
+  gates open, run recording/debug sinks, and the dev-only paths in the
+  lobby/settings/telemetry modules.
+
+One honest limitation: the standalone web level-editor and showcase apps
+(`web-editor.js`, `web-showcase.js`) are **not included** in the
+production APK, so the editor itself isn't restored (enabling their
+feature flags would break level loading — the game top-level-awaits
+imports of files that don't exist). The three editor-only cheat entries
+gated on that feature stay hidden; everything that ships is unlocked.
+
 ## Compatibility
 
 | App | Package | Versions |
@@ -66,10 +97,13 @@ Morphe app. (Bundled into this repo from the official
 
 ## Verification without Android tooling
 
-- `python3 tools/patch-simulator.py path/to/base.apk` — applies the
-  patch's exact string replacements to a real `base.apk`, checks every
-  anchor is unique, and verifies the patched `level.js` still parses as
-  a valid ES module and the menu script parses.
+- `python3 tools/patch-simulator.py path/to/base.apk` — applies both
+  patches' exact string replacements to a real `base.apk`, checks every
+  anchor is unique, verifies the patched `level.js`/`cheat-gate.js`
+  still parse as valid ES modules and the menu script parses, and
+  functionally checks the patched cheat gate (with production-like
+  globals it must report dev mode on, `?bot&try&edit` visible, and
+  `exposeDebug` publishing — the unpatched gate reports all locked).
 - `tools/headless-bot-check/run.mjs` — runs the game's own simulation +
   planner headlessly on real level data and reports wins/collectibles.
   Example results (budget 0 = no rewinds): Story 01 completes 6/6 cubes
@@ -79,11 +113,15 @@ Morphe app. (Bundled into this repo from the official
 
 ## Usage
 
-1. Apply the patch with Morphe to your Vector 3.2.0 `.apks` bundle.
+1. Apply the patches with Morphe to your Vector 3.2.0 `.apks` bundle.
 2. Open any level, tap **🤖 Bot**.
 3. Turn **Bot ON** (or just leave it on — it auto-enables each run),
    pick a preset, and watch it play. Use **Apply & restart** to change
    tuning mid-level.
+4. For developer mode: open the bot menu and tap **🛠 Developer mode**,
+   or go to Settings → **CHEATS** (desktop: `` ` `` key). The panel's
+   toggles (Bot plays, Editor Developer Mode, All heroes, …) apply
+   immediately or after the automatic reload they trigger.
 
 The bot never teleports, never grants itself pickups, never skips
 parkour, and with the default presets never rewinds state after death.
