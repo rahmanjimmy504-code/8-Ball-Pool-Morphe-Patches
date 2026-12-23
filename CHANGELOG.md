@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.0...v1.1.1) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* stop bot making pointless moves (press penalty + action pruning) ([ee51b97](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/ee51b97ee6f63b8702753a92c204dc46eb39e482))
+* X button now closes menu, compact UI, lighter Maximum preset ([9550cba](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/9550cba92073f022f8061d87071182d9e08643ba))
+
 ## [1.1.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.0.1...v1.1.0) (2026-12-23)
 
 ### ✨ New Features
