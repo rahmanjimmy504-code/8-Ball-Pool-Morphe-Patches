@@ -1,1 +1,13 @@
+## 1.0.0 (2026-12-23)
+
+### ✨ New Features
+
+* unlock full secret developer mode ([d8dceb0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/d8dceb0654e1be00e1db9a33b7efe60de56f9b96))
+* Vector bot menu Morphe patch (legit first-try autoplay) ([6cbbf7a](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/6cbbf7a28b377de77a7e5ccc45368f3377b2d514))
+
+### 🐛 Bug Fixes
+
+* appIconColor hex literal overflows Int, breaking release build ([264b719](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/264b7197e48ad1e64d995cf722d4d0f9c6a28a98))
+* appIconColor must be 0xRRGGBB (alpha byte 0x00) ([8493ea9](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/8493ea919d3936e56f454b8510bf02202b040ffa))
+
 # Changelog
