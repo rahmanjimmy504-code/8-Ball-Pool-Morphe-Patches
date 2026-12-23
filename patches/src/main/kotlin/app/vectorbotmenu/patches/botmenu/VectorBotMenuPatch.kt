@@ -64,7 +64,19 @@ val vectorBotMenuPatch = patch(
         }
 
         // 1 + 2. Patch the bundled game script.
-        val levelFile = resourceFile(LEVEL_JS, false)
+        // NOTE: existing files we read must use copy=true (the default) so the
+        // patcher extracts them from the APK first. copy=false only returns a
+        // path in the working directory without decoding — with on-request
+        // decoding (Morphe Manager) that file does not exist yet and readText
+        // fails with FileNotFoundException. copy=false is only for files we
+        // replace wholesale or add new (see the menu script below).
+        val levelFile = resourceFile(LEVEL_JS)
+        if (!levelFile.exists()) {
+            throw PatchException(
+                "Vector bot menu patch: $LEVEL_JS not found in the input APK. " +
+                    "Apply this patch to the Vector 3.2.0 .apks bundle (base.apk), not a split APK."
+            )
+        }
         var level = levelFile.readText()
         level = replaceOnce(
             level,
@@ -80,7 +92,8 @@ val vectorBotMenuPatch = patch(
         )
         levelFile.writeText(level)
 
-        // 3a. Add the menu script bundled with this patch.
+        // 3a. Add the menu script bundled with this patch. This file does not
+        // exist in the APK, so copy=false (add without decoding) is correct here.
         val menuJs = object {}.javaClass.classLoader
             ?.getResourceAsStream(MENU_JS_RESOURCE)
             ?.bufferedReader()
@@ -93,7 +106,13 @@ val vectorBotMenuPatch = patch(
 
         // 3b. Load it before level.js (a deferred module, so a classic script
         // placed earlier in the page still runs first).
-        val indexFile = resourceFile(INDEX_HTML, false)
+        val indexFile = resourceFile(INDEX_HTML)
+        if (!indexFile.exists()) {
+            throw PatchException(
+                "Vector bot menu patch: $INDEX_HTML not found in the input APK. " +
+                    "Apply this patch to the Vector 3.2.0 .apks bundle (base.apk), not a split APK."
+            )
+        }
         val index = indexFile.readText().let {
             replaceOnce(
                 it,
