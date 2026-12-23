@@ -57,11 +57,17 @@
     max: {
       icon: '🏆',
       label: 'Maximum — all cubes & tricks (recommended)',
-      // depth 30 (not 38): at 38 the planner systematically missed trick gates
-      // on lines where a cube detour scored higher; 30 + the trick-weight patch
-      // (trick 40k > bonus 25k) completed Story 01 perfect and both hard bonus
-      // levels tested. Verified headlessly on real level data.
-      hint: 'Deepest planning, longest detour chase, tricks prioritized over cubes. Heaviest CPU; best completion odds.',
+      // Rebalanced for weaker devices: 36/30/4 (old Maximum) stuttered badly
+      // on low-end tablets. 28 tries/depth 28/commit 5 keeps the trick +
+      // completion results on validation levels at ~half the planning cost
+      // (depth 38 of the very first preset systematically missed trick gates).
+      hint: 'Deep planning with long cube/trick chases at about half the CPU of Ultra. Best balance for weaker devices.',
+      options: { tries: 28, depth: 28, commit: 5, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
+    },
+    ultra: {
+      icon: '🔥',
+      label: 'Ultra — max quality (heavy CPU)',
+      hint: 'Original Maximum tuning: most rollouts per think. Best split-second decisions on sticky levels, but can stutter on weaker devices.',
       options: { tries: 36, depth: 30, commit: 4, grain: 6, budget: 0, aim: true, ride: true, detour: true, chaseCap: 20000, retries: 12, patience: 900, mark: 90, keep: 10 }
     },
     speed: {
@@ -116,11 +122,16 @@
       var base = defaultSettings();
       base.enabled = !!parsed.enabled;
       if (parsed.preset && PRESETS[parsed.preset]) base.preset = parsed.preset;
-      // Migration: installs that saved the old Maximum preset (depth 38, which
-      // systematically missed trick gates) get the fixed depth 30. Only the
-      // untouched old preset values are rewritten; custom tuning is kept.
-      if (parsed.preset === 'max' && parsed.options && parsed.options.tries === 36 && parsed.options.depth === 38) {
-        parsed.options.depth = 30;
+      // Migrations for saved Maximum presets (only untouched old preset values
+      // are rewritten; custom tuning is kept):
+      //  - depth 38 (v1.0.x): systematically missed trick gates -> rebalanced.
+      //  - 36/30/4 (v1.1.x): completes everything but stutters on weak devices
+      //    -> new lighter Maximum (28/28/5). Ultra keeps the old tuning.
+      if (parsed.preset === 'max' && parsed.options && parsed.options.tries === 36 && parsed.options.commit === 4 &&
+          (parsed.options.depth === 38 || parsed.options.depth === 30)) {
+        parsed.options.tries = 28;
+        parsed.options.depth = 28;
+        parsed.options.commit = 5;
       }
       base.options = sanitizeOptions(parsed.options || (PRESETS[base.preset] || {}).options);
       if (parsed.ui && typeof parsed.ui === 'object') base.ui = parsed.ui;
@@ -199,62 +210,63 @@
     '#vbm-root{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eef6f8}',
     '#vbm-root *{box-sizing:border-box}',
     /* Floating button: draggable anywhere on screen (tap opens the panel). */
-    '#vbm-fab{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;border:1px solid #ffffff55;background:linear-gradient(135deg,#0e7490e6,#155e75e6);color:#eef6f8;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;letter-spacing:.2px;cursor:grab;box-shadow:0 6px 20px #000a;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .15s,box-shadow .15s}',
+    '#vbm-fab{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;border:1px solid #ffffff55;background:linear-gradient(135deg,#0e7490e6,#155e75e6);color:#eef6f8;border-radius:999px;padding:8px 13px;font-size:13px;font-weight:800;letter-spacing:.2px;cursor:grab;box-shadow:0 6px 20px #000a;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .15s,box-shadow .15s}',
     '#vbm-fab:active{cursor:grabbing;transform:scale(.96)}',
     '#vbm-fab.on{background:linear-gradient(135deg,#16a34ae6,#166534e6);border-color:#4ade80;color:#dcfce7;box-shadow:0 6px 22px #16653499}',
     '#vbm-fab.dragging{transition:none;opacity:.92;transform:none}',
     /* Panel: header is the drag handle; body scrolls. */
-    '#vbm-panel{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 58px);right:10px;width:min(352px,calc(100vw - 20px));display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2436f7,#071624f7);border:1px solid #ffffff38;border-radius:18px;box-shadow:0 14px 44px #000d;overflow:hidden}',
+    '#vbm-panel{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top,0px) + 52px);right:8px;width:min(302px,calc(100vw - 16px));display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2436f7,#071624f7);border:1px solid #ffffff38;border-radius:18px;box-shadow:0 14px 44px #000d;overflow:hidden}',
+    '#vbm-panel[hidden]{display:none!important}',
     '#vbm-panel:not([hidden]){animation:vbm-in .16s ease-out}',
     '#vbm-panel.vbm-noanim{animation:none}',
     '@keyframes vbm-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}',
-    '.vbm-head{display:flex;align-items:center;gap:8px;flex:none;padding:11px 12px;background:linear-gradient(135deg,#0e7490d9,#312e81c9);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}',
+    '.vbm-head{display:flex;align-items:center;gap:7px;flex:none;padding:8px 10px;background:linear-gradient(135deg,#0e7490d9,#312e81c9);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}',
     '.vbm-head:active{cursor:grabbing}',
-    '.vbm-title{font-size:15px;font-weight:900;letter-spacing:.2px;white-space:nowrap}',
+    '.vbm-title{font-size:13.5px;font-weight:900;letter-spacing:.2px;white-space:nowrap}',
     '.vbm-draghint{color:#ffffff80;font-size:15px;line-height:1;cursor:grab}',
     '.vbm-dot{width:9px;height:9px;border-radius:50%;background:#64748b;flex:none;margin-left:auto}',
     '.vbm-dot.on{background:#4ade80;box-shadow:0 0 9px #4ade80;animation:vbm-pulse 1.6s ease-in-out infinite}',
     '@keyframes vbm-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
     '.vbm-status{font-size:11px;font-weight:900;letter-spacing:.9px;color:#bae6fd;flex:none}',
     '.vbm-status.on{color:#86efac}',
-    '.vbm-close{width:28px;height:28px;flex:none;border-radius:50%;border:1px solid #ffffff40;background:#ffffff1a;color:#e2f4fb;font-size:13px;font-weight:900;cursor:pointer;line-height:1;padding:0}',
-    '.vbm-body{overflow-y:auto;padding:12px 14px 16px;max-height:calc(100dvh - 140px);touch-action:pan-y}',
-    '#vbm-panel .sub{margin:0 0 10px;font-size:12px;color:#9fc6d4;line-height:1.5}',
-    '.vbm-sect{font-size:11px;font-weight:900;letter-spacing:1.1px;text-transform:uppercase;color:#7dd3fc;margin:12px 0 6px}',
-    '#vbm-panel .rowbtns{display:flex;gap:8px;margin:10px 0}',
-    '#vbm-panel button.big{flex:1;border:0;border-radius:12px;padding:13px 8px;font-size:15px;font-weight:900;cursor:pointer;background:linear-gradient(135deg,#16a34a,#166534);color:#fff;min-height:46px;box-shadow:0 4px 14px #16653466}',
+    '.vbm-close{width:24px;height:24px;flex:none;border-radius:50%;border:1px solid #ffffff40;background:#ffffff1a;color:#e2f4fb;font-size:13px;font-weight:900;cursor:pointer;line-height:1;padding:0}',
+    '.vbm-body{overflow-y:auto;padding:9px 12px 11px;max-height:calc(100dvh - 116px);touch-action:pan-y}',
+    '#vbm-panel .sub{margin:0 0 7px;font-size:11px;color:#9fc6d4;line-height:1.4}',
+    '.vbm-sect{font-size:10.5px;font-weight:900;letter-spacing:1.1px;text-transform:uppercase;color:#7dd3fc;margin:8px 0 4px}',
+    '#vbm-panel .rowbtns{display:flex;gap:7px;margin:7px 0}',
+    '#vbm-panel button.big{flex:1;border:0;border-radius:11px;padding:10px 7px;font-size:14px;font-weight:900;cursor:pointer;background:linear-gradient(135deg,#16a34a,#166534);color:#fff;min-height:40px;box-shadow:0 4px 14px #16653466}',
     '#vbm-panel button.big.off{background:linear-gradient(135deg,#b91c1c,#7f1d1d);box-shadow:0 4px 14px #7f1d1d66}',
-    '#vbm-panel button.ghost{flex:1;border:1px solid #ffffff44;border-radius:12px;padding:12px 8px;font-size:13px;font-weight:800;cursor:pointer;background:#ffffff14;color:#eef6f8;min-height:46px}',
-    '#vbm-panel button.wide{width:100%;margin:0 0 10px}',
+    '#vbm-panel button.ghost{flex:1;border:1px solid #ffffff44;border-radius:11px;padding:9px 7px;font-size:12.5px;font-weight:800;cursor:pointer;background:#ffffff14;color:#eef6f8;min-height:40px}',
+    '#vbm-panel button.wide{width:100%;margin:0 0 8px}',
     '#vbm-panel button:active{transform:scale(.97)}',
     '#vbm-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}',
-    '#vbm-chips button{border:1px solid #ffffff38;background:#ffffff10;color:#cfe9f2;border-radius:999px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer;min-height:36px}',
+    '#vbm-chips button{border:1px solid #ffffff38;background:#ffffff10;color:#cfe9f2;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;min-height:32px}',
     '#vbm-chips button.on{background:linear-gradient(135deg,#0891b2,#0e7490);color:#fff;border-color:#67e8f9;box-shadow:0 3px 10px #0e749066}',
-    '#vbm-hint{font-size:12px;color:#9fc6d4;line-height:1.5;margin:4px 0 2px;min-height:17px}',
-    '#vbm-panel details{margin-top:10px;border-top:1px solid #ffffff22;padding-top:8px}',
-    '#vbm-panel summary{cursor:pointer;font-size:13px;font-weight:800;color:#bae6fd;padding:4px 0}',
-    '.vbm-opt{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:13px}',
-    '.vbm-opt label{flex:0 0 128px;color:#d7eef5}',
-    '.vbm-opt input[type=range]{flex:1;min-width:60px;accent-color:#22d3ee;height:28px}',
-    '.vbm-opt .val{flex:0 0 44px;text-align:right;font-variant-numeric:tabular-nums;color:#7dd3fc;font-weight:800}',
+    '#vbm-hint{font-size:11px;color:#9fc6d4;line-height:1.4;margin:3px 0 1px;min-height:15px}',
+    '#vbm-panel details{margin-top:7px;border-top:1px solid #ffffff22;padding-top:6px}',
+    '#vbm-panel summary{cursor:pointer;font-size:12.5px;font-weight:800;color:#bae6fd;padding:3px 0}',
+    '.vbm-opt{display:flex;align-items:center;gap:7px;margin:5px 0;font-size:12px}',
+    '.vbm-opt label{flex:0 0 112px;color:#d7eef5}',
+    '.vbm-opt input[type=range]{flex:1;min-width:52px;accent-color:#22d3ee;height:24px}',
+    '.vbm-opt .val{flex:0 0 40px;text-align:right;font-variant-numeric:tabular-nums;color:#7dd3fc;font-weight:800}',
     '.vbm-opt input[type=checkbox]{width:20px;height:20px;accent-color:#22d3ee;flex:0 0 auto}',
     '.vbm-opt select{background:#0b2233;color:#eef6f8;border:1px solid #ffffff44;border-radius:8px;padding:7px 8px;font-size:13px;font-weight:700}',
-    '.vbm-warn{display:none;margin:8px 0;padding:10px 12px;border-radius:10px;background:#451a03;color:#fed7aa;font-size:12px;line-height:1.5;border:1px solid #f59e0b66}',
+    '.vbm-warn{display:none;margin:6px 0;padding:8px 10px;border-radius:10px;background:#451a03;color:#fed7aa;font-size:11.5px;line-height:1.45;border:1px solid #f59e0b66}',
     '.vbm-warn.show{display:block}',
     /* Live collectible progress bars (cubes / tricks / coins). */
-    '#vbm-bars{margin:8px 0 2px;display:grid;gap:6px}',
-    '.vbm-bar{display:flex;align-items:center;gap:8px;font-size:12px}',
-    '.vbm-bar .bl{flex:0 0 54px;color:#9fc6d4;font-weight:800}',
-    '.vbm-bar .bt{flex:1;height:9px;border-radius:99px;background:#ffffff1f;overflow:hidden}',
+    '#vbm-bars{margin:6px 0 2px;display:grid;gap:4px}',
+    '.vbm-bar{display:flex;align-items:center;gap:7px;font-size:11.5px}',
+    '.vbm-bar .bl{flex:0 0 48px;color:#9fc6d4;font-weight:800}',
+    '.vbm-bar .bt{flex:1;height:7px;border-radius:99px;background:#ffffff1f;overflow:hidden}',
     '.vbm-bar .bf{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22d3ee,#34d399);transition:width .35s ease}',
     '.vbm-bar.trick .bf{background:linear-gradient(90deg,#f59e0b,#facc15)}',
-    '.vbm-bar .bv{flex:0 0 46px;text-align:right;font-weight:900;font-variant-numeric:tabular-nums}',
-    '#vbm-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0 2px;font-size:12.5px}',
+    '.vbm-bar .bv{flex:0 0 42px;text-align:right;font-weight:900;font-variant-numeric:tabular-nums}',
+    '#vbm-stats{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:6px 0 2px;font-size:12px}',
     '#vbm-stats .k{color:#9fc6d4}',
     '#vbm-stats .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}',
     '#vbm-stats .full{grid-column:1/-1;text-align:center;color:#d7eef5;font-weight:700}',
-    '#vbm-panel pre{font-size:10.5px;white-space:pre-wrap;word-break:break-word;color:#a5f3fc;background:#00000055;border-radius:8px;padding:8px;max-height:140px;overflow:auto}',
-    '#vbm-pill{pointer-events:none;position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);background:#0b2233d9;border:1px solid #ffffff38;color:#e0f2fe;border-radius:999px;padding:8px 13px;font-size:12px;font-weight:800;display:none;max-width:calc(100vw - 20px);box-shadow:0 4px 14px #0009}',
+    '#vbm-panel pre{font-size:10.5px;white-space:pre-wrap;word-break:break-word;color:#a5f3fc;background:#00000055;border-radius:8px;padding:8px;max-height:100px;overflow:auto}',
+    '#vbm-pill{pointer-events:none;position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);background:#0b2233d9;border:1px solid #ffffff38;color:#e0f2fe;border-radius:999px;padding:6px 11px;font-size:11.5px;font-weight:800;display:none;max-width:calc(100vw - 20px);box-shadow:0 4px 14px #0009}',
     '#vbm-pill.show{display:block}',
     '#vbm-toast{pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 56px);background:#052e16f0;border:1px solid #4ade80;color:#dcfce7;border-radius:12px;padding:10px 16px;font-size:13px;font-weight:700;display:none;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 8px 24px #000a}',
     '#vbm-toast.show{display:block}'
@@ -396,10 +408,9 @@
 
     var panelBody = el('div', 'vbm-body', panel);
     var sub = el('p', 'sub', panelBody,
-      'The game\u2019s own planner bot drives with normal inputs only: it runs, jumps, vaults, wall-runs, ' +
-      'slides, grabs speed boosts and platform rides, and collects cubes, tricks and coins by really passing ' +
-      'through them. No teleporting, no free pickups, no time tricks. ' +
-      'Drag the 🤖 button or this panel\\u2019s header to move the menu — positions are remembered.');
+      'The game\u2019s own planner bot, normal inputs only: runs, jumps, vaults, slides, speed boosts and ' +
+      'platform rides — collecting cubes, tricks and coins by really passing through them. ' +
+      'Drag 🤖 or the header to move this menu.');
 
     el('div', 'vbm-sect', panelBody, 'Preset');
     var chips = el('div', '', panelBody); chips.id = 'vbm-chips';
@@ -530,7 +541,7 @@
     els.opt_grain = grainSel;
 
     var statsWrap = el('div', '', panelBody);
-    statsWrap.style.marginTop = '12px';
+    statsWrap.style.marginTop = '8px';
     el('div', '', statsWrap, '<b>Live run</b>').style.fontSize = '13px';
     var bars = el('div', '', statsWrap); bars.id = 'vbm-bars';
     els.bars = bars;
@@ -546,7 +557,7 @@
       'competition-style, every run. The planner is stochastic: stronger presets raise the chance of a clean ' +
       'first-try completion, but no bot can promise a perfect run on every level. Deaths are handled by the ' +
       'game&#8217;s normal checkpoint respawn.');
-    note.style.marginTop = '10px';
+    note.style.marginTop = '7px';
 
     pill = el('div', '', root);
     pill.id = 'vbm-pill';

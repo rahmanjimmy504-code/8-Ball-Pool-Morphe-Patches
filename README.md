@@ -32,7 +32,11 @@ What the patch does:
    positions persist per device, as do all settings.
 4. Raises the planner's trick score weight above the bonus-cube weight
    (shipped trick 18k < bonus 25k made the bot skip trick gates whenever
-   a line couldn't earn both).
+   a line couldn't earn both), raises the wasted-press penalty
+   (25 → 150), and removes "Trick" from the planner's base random action
+   set (still added automatically near trick areas) — together these
+   roughly halve the bot's committed inputs: no more pointless jumps,
+   slides or mid-air trick spam, with completions/tricks intact.
 
 Every change is anchored to an exact unique string in the 3.2.0 game
 files; if a future game update moves them, the patch fails loudly
@@ -42,7 +46,8 @@ instead of corrupting the game.
 
 | Preset | Tuning | Notes |
 | --- | --- | --- |
-| **Maximum — all cubes & tricks** (default) | tries 36, depth 30, commit 4, puzzle chase 20000, budget 0 | Deepest planning with trick gates prioritized over cubes. Heaviest CPU; best completion odds. (Depth 38 was tried first but systematically missed trick gates.) |
+| **Maximum — all cubes & tricks** (default) | tries 28, depth 28, commit 5, puzzle chase 20000, budget 0 | Deep planning with trick gates prioritized over cubes at ~half the CPU of Ultra. (Depth 38 systematically missed trick gates; 36/30/4 stuttered on weaker devices.) |
+| Ultra — max quality (heavy CPU) | tries 36, depth 30, commit 4, puzzle chase 20000, budget 0 | Most rollouts per think; best split-second decisions on sticky levels. Can stutter on weaker devices. |
 | Legit Pro (lighter CPU) | tries 20, depth 26, commit 5, budget 0 | Balanced. |
 | Speedrun | tries 16, depth 24, commit 4, no detours, budget 0 | Fast lines, speed boosts first. |
 | Developer default | tries 14, depth 22, commit 5, **budget 400**, no aim/ride/detour | Exactly as the game ships it (may rewind after death). |

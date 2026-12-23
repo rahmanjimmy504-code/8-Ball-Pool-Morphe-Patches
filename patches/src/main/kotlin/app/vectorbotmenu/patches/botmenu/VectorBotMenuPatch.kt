@@ -25,7 +25,13 @@ private const val MENU_JS_RESOURCE = "vector-bot-menu.js"
  *    It also raises the planner's trick score weight (18k → 40k, above the
  *    25k bonus-cube weight): shipped, a cube literally outbids a trick gate,
  *    so on lines where both cannot be earned the bot systematically skipped
- *    tricks. The bot plays with the game's own inputs only — it never teleports,
+ *    tricks. And it stops the bot making pointless moves: the shipped
+ *    per-press penalty (25) is raised to 150 so wasted inputs lose rollouts,
+ *    and "Trick" is removed from the planner's base random action set (it is
+ *    still added automatically near trick areas), ending mid-air trick spam
+ *    away from gates. Headless counts of committed inputs dropped roughly
+ *    in half with completions/tricks intact. The bot plays with the game's
+ *    own inputs only — it never teleports,
  *    grants pickups or otherwise edits run state. Budget 0 (the menu default)
  *    disables the bot's state-rewind after death, i.e. legit first-try play.
  * 2. Registers the freshly created bot/hero/world/level with the menu
@@ -81,15 +87,28 @@ val vectorBotMenuPatch = patch(
             )
         }
         var level = levelFile.readText()
-        // Trick gates must outbid bonus cubes in the planner's scoring
-        // (shipped trick:18e3 < bonus:25e3 made the bot skip tricks whenever
-        // a line could not earn both; verified headlessly against the game's
-        // own simulation/planner on real levels).
+        // Planner scoring weights (verified headlessly against the game's own
+        // simulation/planner on real levels):
+        //  - trick 18e3 -> 40e3: shipped, a bonus cube (25e3) outbid a trick
+        //    gate, so the bot skipped tricks whenever a line couldn't earn both.
+        //  - press 25 -> 150: shipped penalty per input was negligible next to
+        //    progress gains, so rollouts full of wasted presses won anyway.
+        //    150 roughly halved committed inputs with completions intact.
         level = replaceOnce(
             level,
-            "da={bonus:25e3,trick:18e3,gate:12e3",
-            "da={bonus:25e3,trick:40e3,gate:12e3",
-            "planner trick weight"
+            "da={bonus:25e3,trick:18e3,gate:12e3,ride:12e3,nearRide:10,coin:700,win:6e4,death:45e3,stall:60,trap:3e4,press:25",
+            "da={bonus:25e3,trick:40e3,gate:12e3,ride:12e3,nearRide:10,coin:700,win:6e4,death:45e3,stall:60,trap:3e4,press:150",
+            "planner trick/press weights"
+        )
+        // Remove "Trick" from the planner's base random action set (mm): the
+        // near-trick-area logic still adds it when a trick gate is actually in
+        // reach, so tricks still happen (validated headlessly), but the bot no
+        // longer burns pointless trick presses mid-air everywhere else.
+        level = replaceOnce(
+            level,
+            "mm=[\"Up\",\"Down\",\"Left\",\"Right\",\"Trick\"];function TW(",
+            "mm=[\"Up\",\"Down\",\"Left\",\"Right\"];function TW(",
+            "planner base action set (no random Trick)"
         )
         level = replaceOnce(
             level,
