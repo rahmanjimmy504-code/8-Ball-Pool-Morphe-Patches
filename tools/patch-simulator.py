@@ -32,6 +32,8 @@ INDEX_HTML = "assets/www/index.html"
 CHEAT_GATE_JS = "assets/www/cheat-gate.js"
 MENU_JS_PATH = "assets/www/vector-bot-menu.js"
 MENU_RESOURCE = ROOT / "patches" / "src" / "main" / "resources" / "vector-bot-menu.js"
+ROUTES_JS_PATH = "assets/www/vector-bot-routes.js"
+ROUTES_RESOURCE = ROOT / "patches" / "src" / "main" / "resources" / "vector-bot-routes.js"
 
 # Mirrors VectorBotMenuPatch.kt exactly.
 REPLACEMENTS = [
@@ -62,7 +64,7 @@ REPLACEMENTS = [
     (
         INDEX_HTML,
         '<script type="module" src="level.js"></script>',
-        '<script src="vector-bot-menu.js"></script>\n    <script type="module" src="level.js"></script>',
+        '<script src="vector-bot-menu.js"></script>\n    <script src="vector-bot-routes.js"></script>\n    <script type="module" src="level.js"></script>',
         "index.html level.js script tag",
     ),
     # Mirrors UnlockDeveloperModePatch.kt exactly.
@@ -107,6 +109,7 @@ def main() -> int:
         files = {name: zf.read(name).decode("utf-8") for name in needed_files}
 
     menu_js = MENU_RESOURCE.read_text(encoding="utf-8")
+    routes_js = ROUTES_RESOURCE.read_text(encoding="utf-8")
 
     for path, anchor, replacement, what in REPLACEMENTS:
         files[path] = replace_once(files[path], anchor, replacement, what)
@@ -116,6 +119,7 @@ def main() -> int:
     (out / "index.html").write_text(files[INDEX_HTML], encoding="utf-8")
     (out / "cheat-gate.js").write_text(files[CHEAT_GATE_JS], encoding="utf-8")
     (out / "vector-bot-menu.js").write_text(menu_js, encoding="utf-8")
+    (out / "vector-bot-routes.js").write_text(routes_js, encoding="utf-8")
 
     # Verify the patched game script still parses as an ES module.
     # vm.SourceTextModule parses without executing (no dependencies needed).
@@ -191,6 +195,46 @@ globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
         raise SystemExit(f"FAIL: menu script does not parse:\n{r.stderr[:2000]}")
     print("menu script parses OK")
     print(f"would add {MENU_JS_PATH} ({len(menu_js.encode('utf-8'))} bytes)")
+
+    # Verify the trained routes script parses, sets __vectorBotRoutes, and
+    # every route delta-decodes sanely (monotonic frames within route length,
+    # key indexes in range, totals sane).
+    routes_check = """
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[1], 'utf8');
+const sandbox = { globalThis: {} };
+sandbox.globalThis = sandbox;
+require('vm').runInNewContext(src, sandbox);
+const routes = sandbox.__vectorBotRoutes;
+if (!routes || typeof routes !== 'object') { console.error('no routes global'); process.exit(3); }
+const names = Object.keys(routes);
+let perfect = 0;
+for (const name of names) {
+  const r = routes[name];
+  if (!r || !Number.isInteger(r.f) || r.f <= 0 || !Array.isArray(r.s) || r.s.length !== 2 ||
+      !Array.isArray(r.t) || r.t.length !== 3 || !Array.isArray(r.g) || r.g.length !== 3 ||
+      !Array.isArray(r.i) || !Array.isArray(r.p)) { console.error('bad route shape', name); process.exit(4); }
+  let f = 0;
+  for (const [df, k] of r.i) {
+    f += df;
+    if (!Number.isInteger(df) || df < 0 || k < 0 || k > 4) { console.error('bad input', name, df, k); process.exit(5); }
+  }
+  if (f > r.f) { console.error('inputs beyond route frames', name, f, r.f); process.exit(6); }
+  let cf = 0;
+  for (const [df] of r.p) { cf += df; if (df < 0) { console.error('bad traj', name); process.exit(7); } }
+  if (cf > r.f + 12) { console.error('traj beyond route frames', name, cf, r.f); process.exit(8); }
+  if (r.g[0] === r.t[0] && r.g[1] === r.t[1] && r.g[2] === r.t[2]) perfect++;
+}
+console.log(JSON.stringify({ routes: names.length, perfect }));
+if (!names.length) process.exit(9);
+"""
+    r = subprocess.run(
+        ["node", "-e", routes_check, str((out / "vector-bot-routes.js").resolve())],
+        capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"FAIL: trained routes check failed:\n{r.stdout[:500]}\n{r.stderr[:1500]}")
+    print(f"trained routes verified: {r.stdout.strip()}")
+    print(f"would add {ROUTES_JS_PATH} ({len(routes_js.encode('utf-8'))} bytes)")
 
     print(json.dumps({"ok": True, "out": str(out)}))
     return 0

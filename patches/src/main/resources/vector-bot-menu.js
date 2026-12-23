@@ -21,6 +21,26 @@
  *     behaviour (state rollback after death). That is explicitly labelled
  *     "not first-try" in the UI and is off by default.
  *
+ * Trained routes (default ON):
+ *   - assets/www/vector-bot-routes.js (added by the same patch) carries a
+ *     verified input script + state trajectory per level, produced offline
+ *     by tools/train-routes.mjs: it runs the game's own planner inside the
+ *     game's own simulation on the real level data (heavy settings, several
+ *     trials), keeps the best zero-death winning run (most cubes, then
+ *     tricks, then coins, then fewest inputs), and proves it by open-loop
+ *     replay — the physics is deterministic, so the replay reproduces the
+ *     recorded run exactly.
+ *   - At run start this menu wraps the hero's step(): each sim frame it
+ *     applies the recorded inputs (the same press() real inputs use), and
+ *     compares the hero's live position against the invisible recorded
+ *     trajectory (node 44 = centre of mass). Nothing is drawn. If the hero
+ *     dies or drifts from the trajectory, the route is abandoned and the
+ *     normal planner bot takes over from the live state.
+ *   - Levels without a route (e.g. worlds whose data is not in this APK
+ *     bundle) simply use the planner as before. Routes are per-level
+ *     confidence: "perfect" routes collect every cube/trick/coin; others
+ *     are still guaranteed zero-death wins with the recorded counts.
+ *
  * Settings persist in localStorage ("vector.botmenu.v1").
  */
 (function () {
@@ -114,7 +134,7 @@
 
   /* ---------------------------- settings ---------------------------- */
   function defaultSettings() {
-    return { enabled: false, preset: 'max', options: sanitizeOptions(PRESETS.max.options), ui: {} };
+    return { enabled: false, routes: true, preset: 'max', options: sanitizeOptions(PRESETS.max.options), ui: {} };
   }
   function loadSettings() {
     try {
@@ -123,6 +143,7 @@
       var parsed = JSON.parse(raw);
       var base = defaultSettings();
       base.enabled = !!parsed.enabled;
+      base.routes = parsed.routes !== false;
       if (parsed.preset && PRESETS[parsed.preset]) base.preset = parsed.preset;
       // Migrations for saved presets (only untouched old preset values are
       // rewritten; custom tuning is kept):
@@ -162,6 +183,8 @@
     // Called from inside the game's level loader: never let a menu error
     // break level loading.
     try {
+      disengageRoute();
+      lastRoute = null;
       hud = { ju: ju || null, ce: ce || null, jt: jt || null, ie: ie || null, at: Date.now() };
       refreshStats();
       maybeAutoEnable();
@@ -170,15 +193,35 @@
 
   function autoBtn() { return document.getElementById('auto'); }
   function againBtn() { return document.getElementById('again'); }
-  function botIsOn() { var b = autoBtn(); return !!(b && b.classList.contains('on')); }
+  function plannerOn() { var b = autoBtn(); return !!(b && b.classList.contains('on')); }
+  function botIsOn() { return plannerOn() || !!follower; }
 
   var lastToggleAt = 0;
   function setBot(on, opts) {
-    var silent = opts && opts.silent;
+    opts = opts || {};
+    var silent = opts.silent;
     var b = autoBtn();
-    if (!b) { if (!silent) toast('Open a level first — the game bot button is not ready yet.'); return false; }
-    if (on !== botIsOn()) { lastToggleAt = Date.now(); b.click(); }
     settings.enabled = !!on;
+    if (!on) {
+      disengageRoute();
+      if (b && plannerOn()) { lastToggleAt = Date.now(); b.click(); }
+      saveSettings();
+      syncToggleUI();
+      return true;
+    }
+    // Bot ON: prefer the trained route for this level when enabled and the
+    // hero API is present; otherwise the planner bot (game's #auto button).
+    if (settings.routes && !opts.planner && hud && hud.ce && hud.ie &&
+        heroApiOk(hud.ce) && routeFor(hud.ie.name)) {
+      if (b && plannerOn()) { lastToggleAt = Date.now(); b.click(); }
+      if (engageRoute(hud.ce, hud.ie.name)) {
+        saveSettings();
+        syncToggleUI();
+        return true;
+      }
+    }
+    if (!b) { if (!silent) toast('Open a level first — the game bot button is not ready yet.'); return false; }
+    if (!plannerOn()) { lastToggleAt = Date.now(); b.click(); }
     saveSettings();
     syncToggleUI();
     return true;
@@ -206,6 +249,154 @@
       b.click();
     }
     return true;
+  }
+
+  /* ---------------------- trained routes ---------------------- *
+   * Invisible trajectory guidance: wrap hero.step(), replay the recorded
+   * input script frame-by-frame through the real press(), and watchdog the
+   * hero's centre-of-mass position against the recorded trajectory. Any
+   * death / sustained drift hands control back to the planner bot. */
+  var ROUTE_KEYS = ['Up', 'Down', 'Left', 'Right', 'Trick'];
+  var NODE_COM = 44; // player.js NODE.com (verified in the shipped sim)
+  var DRIFT_MAX = 700, DRIFT_FRAMES = 45, DRIFT_INSTANT = 4000;
+  var follower = null;   // active route follower state
+  var lastRoute = null;  // {name, text} of the last finished/aborted route
+
+  function routeFor(name) {
+    try {
+      var all = globalThis.__vectorBotRoutes;
+      return (all && name && all[name]) || null;
+    } catch (e) { return null; }
+  }
+  function heroApiOk(hero) {
+    return !!(hero && typeof hero.step === 'function' && typeof hero.press === 'function');
+  }
+  function heroPos(hero) {
+    try {
+      if (hero && typeof hero.node === 'function') {
+        var p = hero.node(NODE_COM);
+        if (p && Number.isFinite(p[0]) && Number.isFinite(p[1])) return p;
+      }
+    } catch (e) { /* node() layout differs — watchdog degrades to win/death */ }
+    return null;
+  }
+  function decodeRoute(route) {
+    if (route.__dec) return route.__dec;
+    var inF = [], inK = [], f = 0;
+    (route.i || []).forEach(function (p) { f += p[0]; inF.push(f); inK.push(p[1]); });
+    var pts = [[0, route.s[0], route.s[1]]], cf = 0, cx = route.s[0], cy = route.s[1];
+    (route.p || []).forEach(function (p) { cf += p[0]; cx += p[1]; cy += p[2]; pts.push([cf, cx, cy]); });
+    var dec = { inF: inF, inK: inK, pts: pts, start: [route.s[0], route.s[1]], frames: route.f };
+    try { route.__dec = dec; } catch (e) { /* frozen object — decode again next time */ }
+    return dec;
+  }
+  function engageRoute(hero, levelName) {
+    disengageRoute();
+    var route = routeFor(levelName);
+    if (!route || !heroApiOk(hero) || plannerOn()) return false;
+    var f = {
+      hero: hero, route: route, name: levelName, dec: decodeRoute(route),
+      orig: hero.step, hadOwn: Object.prototype.hasOwnProperty.call(hero, 'step'),
+      wrapped: null, synced: false, ctrlFrames: 0, frame: 0, inIdx: 0,
+      trajIdx: 0, bad: 0, maxDrift: 0, presses: 0
+    };
+    f.wrapped = function () { return routeStep(f, this, arguments); };
+    follower = f;
+    hero.step = f.wrapped;
+    return true;
+  }
+  function disengageRoute() {
+    var f = follower;
+    if (!f) return;
+    follower = null;
+    try {
+      if (f.hero && f.hero.step === f.wrapped) {
+        if (f.hadOwn) f.hero.step = f.orig; else delete f.hero.step;
+      }
+    } catch (e) { /* hero already replaced */ }
+  }
+  function abortRoute(reason) {
+    var f = follower;
+    if (!f) return;
+    try {
+      var nm = f.name;
+      disengageRoute();
+      lastRoute = { name: nm, text: 'route aborted (' + reason + ') — planner took over', kind: 'aborted' };
+      setBot(true, { planner: true, silent: true });
+      toast('🧭 Trained route stopped: ' + reason + ' — the planner bot took over.');
+    } catch (e) { /* never break the game's frame loop */ }
+  }
+  function finishRoute() {
+    var f = follower;
+    if (!f) return;
+    try {
+      var r = f.route;
+      var nm = f.name;
+      disengageRoute();
+      lastRoute = {
+        name: nm, kind: 'complete',
+        text: 'route complete — cubes ' + r.g[0] + '/' + r.t[0] + ' · tricks ' + r.g[1] + '/' + r.t[1] + ' · coins ' + r.g[2] + '/' + r.t[2]
+      };
+      toast('🏁 Trained route finished: cubes ' + r.g[0] + '/' + r.t[0] +
+        ' · tricks ' + r.g[1] + '/' + r.t[1] + ' · coins ' + r.g[2] + '/' + r.t[2] + '.');
+    } catch (e) { /* never break the game's frame loop */ }
+  }
+  function routeStep(f, self, args) {
+    var hero = f.hero;
+    var orig = function () { return f.orig.apply(self === undefined || self === null ? hero : self, args); };
+    // User switched the planner bot on manually: it takes over cleanly.
+    if (plannerOn()) { disengageRoute(); return orig(); }
+    if (follower !== f) return orig();
+    var st = hero.st;
+    if (!f.synced) {
+      // step() increments time first and treats time<=startAt as countdown,
+      // so the first controlled step is the call made while time==startAt.
+      var control = st && st.control !== false &&
+        (st.startAt === undefined || st.time >= st.startAt);
+      if (control) {
+        f.ctrlFrames++;
+        var pos0 = heroPos(hero);
+        var near = !pos0 || Math.hypot(pos0[0] - f.dec.start[0], pos0[1] - f.dec.start[1]) <= 1500;
+        var nameOk = !f.route.a || !st.name || st.name === f.route.a;
+        if (near && (nameOk || f.ctrlFrames > 45)) {
+          f.synced = true;
+        } else if (pos0 && !near && f.ctrlFrames > 120) {
+          lastRoute = { name: f.name, text: 'route skipped (spawn mismatch) — planner', kind: 'skipped' };
+          disengageRoute();
+          setBot(true, { planner: true, silent: true });
+          return orig();
+        }
+      }
+      if (!f.synced) return orig();
+    }
+    // Apply this frame's recorded inputs through the real press().
+    while (f.inIdx < f.dec.inF.length && f.dec.inF[f.inIdx] <= f.frame) {
+      if (f.dec.inF[f.inIdx] === f.frame) {
+        try { hero.press(ROUTE_KEYS[f.dec.inK[f.inIdx]]); f.presses++; } catch (e) { /* ignore */ }
+      }
+      f.inIdx++;
+    }
+    var r = orig();
+    st = hero.st;
+    if (st) {
+      if (st.win) { finishRoute(); return r; }
+      if (st.dead) { abortRoute('hero died'); return r; }
+    }
+    f.frame++;
+    if (f.frame > f.route.f + 600) { abortRoute('route overran without finishing'); return r; }
+    var pos = heroPos(hero);
+    if (pos) {
+      var pts = f.dec.pts;
+      while (f.trajIdx + 1 < pts.length && pts[f.trajIdx + 1][0] <= f.frame) f.trajIdx++;
+      var pt = pts[f.trajIdx];
+      var drift = Math.hypot(pos[0] - pt[1], pos[1] - pt[2]);
+      if (drift > f.maxDrift) f.maxDrift = drift;
+      if (drift > DRIFT_INSTANT) { abortRoute('hero left the trained trajectory'); return r; }
+      if (drift > DRIFT_MAX) {
+        if (++f.bad > DRIFT_FRAMES) { abortRoute('hero drifted off the trained trajectory'); }
+      } else { f.bad = 0; }
+    }
+    return r;
   }
 
   /* ------------------------------ UI -------------------------------- */
@@ -453,6 +644,30 @@
     });
     els.toggleBtn = toggleBtn;
 
+    // Trained routes: replay a verified, invisible trajectory for levels
+    // that have one; falls back to the planner on any drift/death.
+    var routeWrap = el('div', 'vbm-opt', panelBody);
+    var routeLab = el('label', '', routeWrap, '🧭 Trained routes (invisible trajectory)');
+    routeLab.style.flex = '1 1 auto';
+    var routeChk = document.createElement('input');
+    routeChk.type = 'checkbox'; routeChk.id = 'vbm-opt-routes'; routeChk.dataset.opt = 'routes';
+    routeChk.addEventListener('change', function (e) {
+      stop(e);
+      settings.routes = !!routeChk.checked;
+      saveSettings();
+      if (!settings.routes && follower) {
+        abortRoute('routes turned off');
+      } else if (settings.routes && settings.enabled && hud && hud.ce) {
+        if (setBot(true, { silent: true })) toast('🧭 Trained route engaged for this level (if available).');
+      }
+    });
+    routeWrap.appendChild(routeChk);
+    els.opt_routes = routeChk;
+    var routeNote = el('div', '', panelBody,
+      'Trained on the real level data: a recorded perfect-run trajectory is replayed invisibly with real inputs. ' +
+      'If the hero ever leaves it, the planner bot takes over.');
+    routeNote.style.cssText = 'font-size:10.5px;color:#9fc6d4;margin:0 0 6px;line-height:1.35';
+
     // Secret developer mode (unlocked by the "Unlock developer mode"
     // Morphe patch): opens the game's own cheat panel — 40+ dev toggles
     // (Editor Developer Mode, Bot plays, All heroes/levels, record runs,
@@ -558,11 +773,10 @@
     els.rawStats = el('pre', '', raw, '—');
 
     var note = el('p', 'sub', panelBody,
-      'Settings apply at the next run start (“Apply &amp; restart”). Classic and hard-mode levels use the same ' +
-      'planner — it reads the live level geometry, authored control hints, moving platforms and the hunter, ' +
-      'competition-style, every run. The planner is stochastic: stronger presets raise the chance of a clean ' +
-      'first-try completion, but no bot can promise a perfect run on every level. Deaths are handled by the ' +
-      'game&#8217;s normal checkpoint respawn.');
+      'Settings apply at the next run start (“Apply &amp; restart”). Levels with a trained route are driven along ' +
+      'their invisible recorded trajectory (real inputs only); if the hero ever leaves it — or the level has no ' +
+      'route — the planner bot takes over, reading the live geometry, authored control hints, moving platforms ' +
+      'and the hunter every run. Deaths are handled by the game&#8217;s normal checkpoint respawn.');
     note.style.marginTop = '7px';
 
     pill = el('div', '', root);
@@ -625,6 +839,7 @@
       var inp = els['opt_' + k];
       if (inp) inp.checked = !!settings.options[k];
     });
+    if (els.opt_routes) els.opt_routes.checked = !!settings.routes;
     if (els.opt_grain) els.opt_grain.value = String(settings.options.grain);
     syncPresetChips();
     syncWarn();
@@ -670,6 +885,17 @@
 
     row('Bot state', botIsOn() ? 'playing' : 'off');
     row('Level', (ie && ie.name) || '—');
+    if (follower) {
+      row('Trained route', 'following · frame ' + follower.frame + '/' + follower.route.f +
+        ' · drift ' + Math.round(follower.maxDrift) + ' · inputs ' + follower.presses);
+    } else if (lastRoute && ie && lastRoute.name === ie.name) {
+      row('Trained route', lastRoute.text);
+    } else if (ie && routeFor(ie.name)) {
+      var rt = routeFor(ie.name);
+      row('Trained route', 'ready — cubes ' + rt.g[0] + '/' + rt.t[0] + ' · tricks ' + rt.g[1] + '/' + rt.t[1] + ' · coins ' + rt.g[2] + '/' + rt.t[2]);
+    } else if (settings.routes) {
+      row('Trained route', 'none for this level — planner');
+    }
     if (st) {
       out.counts = {
         bonus: [st.bonus.size, totals.bonus],
@@ -748,7 +974,8 @@
   setInterval(function () {
     if (!root) return;
     var on = botIsOn();
-    if (Date.now() - lastToggleAt > 1200 && on !== settings.enabled && autoBtn()) {
+    var finished = !!(hud && hud.ce && hud.ce.st && hud.ce.st.win);
+    if (!finished && Date.now() - lastToggleAt > 1200 && on !== settings.enabled && autoBtn()) {
       // The game's button was toggled outside this menu: adopt it, but do
       // not re-enable from here — the next run start will honour the setting.
       settings.enabled = on;
@@ -774,10 +1001,20 @@
   setTimeout(function () { if (!root) init(); }, 2500);
 
   globalThis.__vectorBotMenu = {
-    version: 1,
+    version: 2,
     getSettings: function () { return JSON.parse(JSON.stringify(settings)); },
     setOptions: function (o) { settings.options = sanitizeOptions(o); saveSettings(); syncControls(); },
     setEnabled: function (on) { return setBot(!!on); },
-    hud: function () { return hud; }
+    hud: function () { return hud; },
+    routeState: function () {
+      if (follower) {
+        return {
+          active: true, name: follower.name, synced: follower.synced,
+          frame: follower.frame, frames: follower.route.f,
+          presses: follower.presses, maxDrift: Math.round(follower.maxDrift)
+        };
+      }
+      return { active: false, last: lastRoute ? { name: lastRoute.name, text: lastRoute.text, kind: lastRoute.kind } : null };
+    }
   };
 })();
