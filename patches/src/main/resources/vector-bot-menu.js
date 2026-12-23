@@ -192,6 +192,7 @@
     '#vbm-panel button.big{flex:1;border:0;border-radius:10px;padding:11px 8px;font-size:14px;font-weight:800;cursor:pointer;background:#166534;color:#fff}',
     '#vbm-panel button.big.off{background:#7f1d1d}',
     '#vbm-panel button.ghost{flex:1;border:1px solid #ffffff44;border-radius:10px;padding:11px 8px;font-size:13px;font-weight:700;cursor:pointer;background:#ffffff14;color:#eef6f8}',
+    '#vbm-panel button.wide{width:100%;margin:0 0 10px}',
     '#vbm-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}',
     '#vbm-chips button{border:1px solid #ffffff38;background:#ffffff12;color:#cfe9f2;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}',
     '#vbm-chips button.on{background:#0ea5b7;color:#fff;border-color:#0ea5b7}',
@@ -287,6 +288,20 @@
       else toast('Could not restart the run from here.');
     });
     els.toggleBtn = toggleBtn;
+
+    // Secret developer mode (unlocked by the "Unlock developer mode"
+    // Morphe patch): opens the game's own cheat panel — 40+ dev toggles
+    // (Editor Developer Mode, Bot plays, All heroes/levels, record runs,
+    // payments/push/progress tools, ...). On desktop the panel also opens
+    // with the `~` (Backquote) key and from Settings → CHEATS.
+    var devBtn = el('button', 'ghost wide', panel, '🛠 Developer mode: secret cheat panel');
+    devBtn.id = 'vbm-devmode'; devBtn.type = 'button';
+    devBtn.addEventListener('click', function (e) {
+      stop(e);
+      var cheats = globalThis.VECTOR_CHEATS;
+      if (cheats && typeof cheats.toggle === 'function') { cheats.toggle(); }
+      else toast('Developer mode is locked: enable the “Unlock developer mode” patch in Morphe and re-apply.');
+    });
 
     var warn = el('div', 'vbm-warn', panel,
       '⚠ Rewind budget is above 0: after a death the bot may roll the run state back and retry. ' +
