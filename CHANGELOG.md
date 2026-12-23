@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.0.1...v1.1.0) (2026-12-23)
+
+### ✨ New Features
+
+* draggable bot menu UI overhaul; fix bot skipping trick gates ([6b05d7b](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/6b05d7b96512b6fb7e6a79c65cef421fb9051e56))
+
 ## [1.0.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.0.0...v1.0.1) (2026-12-23)
 
 ### 🐛 Bug Fixes
