@@ -1,1 +1,91 @@
-# Vector-Morphe-Patches
+# Vector Patches (Morphe)
+
+Morphe patches for **Vector** (`com.nekki.vector`) 3.2.0.
+
+## Patches
+
+### Bot menu (legit autoplay)
+
+Vector already ships a complete planner bot inside its game script
+(`assets/www/level.js`) — the same bot the developers use to verify that
+levels are beatable. In the stock game it is hidden behind dev cheats
+(`?bot` flag / editor toolbar). This patch exposes it through a proper
+in-game mod menu **without changing how the bot plays**: the bot presses
+the normal game inputs (run / jump / slide / trick), rides moving
+platforms and speed boosts, aims for bonus cubes, trick gates and coins,
+and completes the level's parkour — all legitimately, with real physics
+and real pickups.
+
+What the patch does:
+
+1. Spreads the menu's tuning options into the game's live bot call
+   (whitelisted keys only: `tries`, `depth`, `commit`, `grain`, `budget`,
+   `aim`, `ride`, `detour`, `chaseCap`, `retries`, `patience`, `mark`,
+   `keep`). The menu default is **budget 0**, which disables the bot's
+   death-rewind: no state rollback after death ever happens, so play is
+   genuinely first-try.
+2. Registers the live bot/hero/world with the menu for live stats.
+3. Adds `assets/www/vector-bot-menu.js` (floating "🤖 Bot" button +
+   panel: presets, Bot ON/OFF, tuning sliders, live cube/trick/coin/death
+   counters) and loads it before `level.js`. Settings persist per device.
+
+Every change is anchored to an exact unique string in the 3.2.0 game
+files; if a future game update moves them, the patch fails loudly
+instead of corrupting the game.
+
+#### Presets
+
+| Preset | Tuning | Notes |
+| --- | --- | --- |
+| **Maximum — all cubes & tricks** (default) | tries 36, depth 38, commit 4, puzzle chase 20000, budget 0 | Deepest planning; best odds of collecting everything, first try. Heaviest CPU. |
+| Legit Pro (lighter CPU) | tries 20, depth 26, commit 5, budget 0 | Balanced. |
+| Speedrun | tries 16, depth 24, commit 4, no detours, budget 0 | Fast lines, speed boosts first. |
+| Developer default | tries 14, depth 22, commit 5, **budget 400**, no aim/ride/detour | Exactly as the game ships it (may rewind after death). |
+
+The bot is generic: it plans against the loaded level data, so it adapts
+to classic, hard, hunter and event levels with no per-level scripts.
+
+## Compatibility
+
+| App | Package | Versions |
+| --- | --- | --- |
+| Vector Free | `com.nekki.vector` | 3.2.0 (verified). Other versions are marked experimental and only apply if the patch anchors still match. |
+
+The patch targets the `.apks` bundle (`ApkFileType.APKS`); the menu asset
+and script edits live in `base.apk`'s `assets/www/`.
+
+## Building
+
+```sh
+./gradlew :patches:buildAndroid
+```
+
+produces `patches/build/libs/patches-<version>.mpp`, importable into the
+Morphe app. (Bundled into this repo from the official
+`MorpheApp/morphe-patches-template` scaffolding; GPLv3 — see `LICENSE`.)
+
+## Verification without Android tooling
+
+- `python3 tools/patch-simulator.py path/to/base.apk` — applies the
+  patch's exact string replacements to a real `base.apk`, checks every
+  anchor is unique, and verifies the patched `level.js` still parses as
+  a valid ES module and the menu script parses.
+- `tools/headless-bot-check/run.mjs` — runs the game's own simulation +
+  planner headlessly on real level data and reports wins/collectibles.
+  Example results (budget 0 = no rewinds): Story 01 completes 6/6 cubes
+  and all coins; Downtown Bonus 02 and Reskin Bonus 09 complete
+  perfectly (all cubes/tricks/coins) at the Maximum preset. Planning is
+  stochastic, so exact collectible counts vary slightly between runs.
+
+## Usage
+
+1. Apply the patch with Morphe to your Vector 3.2.0 `.apks` bundle.
+2. Open any level, tap **🤖 Bot**.
+3. Turn **Bot ON** (or just leave it on — it auto-enables each run),
+   pick a preset, and watch it play. Use **Apply & restart** to change
+   tuning mid-level.
+
+The bot never teleports, never grants itself pickups, never skips
+parkour, and with the default presets never rewinds state after death.
+If the bot dies instantly on some level, switch to Maximum or raise
+Retries/Patience in Advanced, then restart the level.
