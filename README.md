@@ -32,7 +32,11 @@ What the patch does:
    positions persist per device, as do all settings.
 4. Raises the planner's trick score weight above the bonus-cube weight
    (shipped trick 18k < bonus 25k made the bot skip trick gates whenever
-   a line couldn't earn both).
+   a line couldn't earn both), raises the wasted-press penalty
+   (25 → 150), and removes "Trick" from the planner's base random action
+   set (still added automatically near trick areas) — together these
+   roughly halve the bot's committed inputs: no more pointless jumps,
+   slides or mid-air trick spam, with completions/tricks intact.
 
 Every change is anchored to an exact unique string in the 3.2.0 game
 files; if a future game update moves them, the patch fails loudly

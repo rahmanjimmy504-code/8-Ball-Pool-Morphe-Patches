@@ -37,9 +37,15 @@ MENU_RESOURCE = ROOT / "patches" / "src" / "main" / "resources" / "vector-bot-me
 REPLACEMENTS = [
     (
         LEVEL_JS,
-        "da={bonus:25e3,trick:18e3,gate:12e3",
-        "da={bonus:25e3,trick:40e3,gate:12e3",
-        "planner trick weight",
+        "da={bonus:25e3,trick:18e3,gate:12e3,ride:12e3,nearRide:10,coin:700,win:6e4,death:45e3,stall:60,trap:3e4,press:25",
+        "da={bonus:25e3,trick:40e3,gate:12e3,ride:12e3,nearRide:10,coin:700,win:6e4,death:45e3,stall:60,trap:3e4,press:150",
+        "planner trick/press weights",
+    ),
+    (
+        LEVEL_JS,
+        'mm=["Up","Down","Left","Right","Trick"];function TW(',
+        'mm=["Up","Down","Left","Right"];function TW(',
+        "planner base action set (no random Trick)",
     ),
     (
         LEVEL_JS,
