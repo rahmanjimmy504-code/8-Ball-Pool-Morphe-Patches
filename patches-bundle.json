@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T12:41:18",
-  "description": "## [1.1.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.0.1...v1.1.0) (2026-12-23)\n\n### ✨ New Features\n\n* draggable bot menu UI overhaul; fix bot skipping trick gates ([6b05d7b](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/6b05d7b96512b6fb7e6a79c65cef421fb9051e56))",
-  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.1.0/patches-1.1.0.mpp",
+  "created_at": "2026-12-23T13:24:00",
+  "description": "## [1.1.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.0...v1.1.1) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* stop bot making pointless moves (press penalty + action pruning) ([ee51b97](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/ee51b97ee6f63b8702753a92c204dc46eb39e482))\n* X button now closes menu, compact UI, lighter Maximum preset ([9550cba](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/9550cba92073f022f8061d87071182d9e08643ba))",
+  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.1.1/patches-1.1.1.mpp",
   "signature_download_url": "",
-  "version": "1.1.0"
+  "version": "1.1.1"
 }
