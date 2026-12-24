@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T09:03:17",
-  "description": "## [1.4.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.2...v1.4.0) (2026-12-24)\n\n### ✨ New Features\n\n* scaffold separate BitLife Morphe bundle (build + CI, patches pending APK analysis) ([dd7b21b](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/dd7b21b01faeff708cc00c351858344acd8d021b))\n\n### 🐛 Bug Fixes\n\n* copy PatchListGenerator util into BitLife build (generatePatchesList needs it) ([519b19a](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/519b19adf73ef474b497372649944c7fdba783d4))\n* position-scheduled route inputs — stay synced to the hero's actual progress ([89e8a1d](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/89e8a1db45b23076e75ea6d8c2c940104d5f3906))",
-  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-12-24T09:40:04",
+  "description": "## [1.5.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.4.0...v1.5.0) (2026-12-24)\n\n### ✨ New Features\n\n* **bitlife:** no-ads hooks + experimental premium attempt for 3.29.0 ([22dd012](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/22dd012ffa8a77ce2e78ded1c5e57a4d3f8d2e70))",
+  "download_url": "https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/releases/download/v1.5.0/patches-1.5.0.mpp",
   "signature_download_url": "",
-  "version": "1.4.0"
+  "version": "1.5.0"
 }
