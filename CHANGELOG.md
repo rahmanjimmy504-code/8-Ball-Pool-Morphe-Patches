@@ -1,3 +1,14 @@
+## [1.4.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.2...v1.4.0) (2026-12-24)
+
+### ✨ New Features
+
+* scaffold separate BitLife Morphe bundle (build + CI, patches pending APK analysis) ([dd7b21b](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/dd7b21b01faeff708cc00c351858344acd8d021b))
+
+### 🐛 Bug Fixes
+
+* copy PatchListGenerator util into BitLife build (generatePatchesList needs it) ([519b19a](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/519b19adf73ef474b497372649944c7fdba783d4))
+* position-scheduled route inputs — stay synced to the hero's actual progress ([89e8a1d](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/89e8a1db45b23076e75ea6d8c2c940104d5f3906))
+
 ## [1.3.2](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.1...v1.3.2) (2026-12-24)
 
 ### 🐛 Bug Fixes
