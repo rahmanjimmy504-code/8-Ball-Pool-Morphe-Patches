@@ -339,11 +339,49 @@
     if (bestD > (animOk ? REJOIN_DIST_ANIM : REJOIN_DIST)) return false;
     f.frame = pts[best][0];
     f.trajIdx = best;
+    f.segIdx = best;
     f.inIdx = inputIndexAtFrame(f.dec.inF, f.frame);
     f.bad = 0;
+    f.lastPos = null;
+    f.schedOffset = 0;
     f.rejoins++;
     f.lastRejoinFrame = f.frame;
     return true;
+  }
+  // Estimate the hero's current position along the recorded trajectory by
+  // projecting its COM onto nearby trajectory segments (tracked around the
+  // current effective frame, so self-crossing jump arcs stay unambiguous).
+  // Live-loop disturbances on device (hunter bumps, prim/mover timing at
+  // non-60Hz refresh) shift the hero a few frames off the step clock; pure
+  // step-count scheduling then fires jumps a few frames late, which can arc
+  // over a cube the recorded route collects. The follower therefore slews a
+  // schedule offset (deadbanded, rate-limited) so presses fire at the
+  // recorded *places*; in sync the offset stays 0 and behaviour is identical
+  // to plain step-clock replay.
+  function localEstimate(f, pos, vel) {
+    var pts = f.dec.pts;
+    var eff = Math.max(0, Math.min(f.dec.frames, f.frame + f.schedOffset));
+    var lo = Math.max(0, f.segIdx - 3), hi = Math.min(pts.length - 2, f.segIdx + 3);
+    var bestScore = Infinity, bestEst = eff, bestDist = Infinity, bestSeg = f.segIdx;
+    for (var i = lo; i <= hi; i++) {
+      var ax = pts[i][1], ay = pts[i][2], bx = pts[i + 1][1], by = pts[i + 1][2];
+      var abx = bx - ax, aby = by - ay;
+      var len2 = abx * abx + aby * aby;
+      // Reject segments running against the hero's current motion: where the
+      // route backtracks over ground it already covered, the earlier forward
+      // pass is geometrically nearest but is not where the hero is now.
+      if (vel && len2 > 0) {
+        var vl = Math.hypot(vel[0], vel[1]);
+        if (vl >= 2 && (abx * vel[0] + aby * vel[1]) / (Math.sqrt(len2) * vl) < 0.3) continue;
+      }
+      var t = len2 > 0 ? ((pos[0] - ax) * abx + (pos[1] - ay) * aby) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      var d = Math.hypot(pos[0] - (ax + abx * t), pos[1] - (ay + aby * t));
+      var est = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t;
+      var score = d + Math.abs(est - eff) * 2.5;
+      if (score < bestScore) { bestScore = score; bestEst = est; bestDist = d; bestSeg = i; }
+    }
+    return { est: bestEst, dist: bestDist, seg: bestSeg };
   }
   function engageRoute(hero, levelName) {
     disengageRoute();
@@ -354,7 +392,8 @@
       orig: hero.step, hadOwn: Object.prototype.hasOwnProperty.call(hero, 'step'),
       wrapped: null, synced: false, ctrlFrames: 0, frame: 0, inIdx: 0,
       trajIdx: 0, bad: 0, maxDrift: 0, presses: 0,
-      rejoins: 0, lastRejoinFrame: -1e9, expectRespawn: false, pendingFrame: null
+      rejoins: 0, lastRejoinFrame: -1e9, expectRespawn: false, pendingFrame: null,
+      lastPos: null, schedOffset: 0, segIdx: 0
     };
     f.wrapped = function () { return routeStep(f, this, arguments); };
     follower = f;
@@ -435,12 +474,16 @@
           var ppi = ptIndexAtFrame(f.dec.pts, f.pendingFrame);
           near = Math.hypot(pos0[0] - f.dec.pts[ppi][1], pos0[1] - f.dec.pts[ppi][2]) <= 1500;
         }
-        var nameOk = !st.name || st.name === f.route.a || st.name === (f.dec.pts[0] && f.dec.pts[0][3]) || f.pendingFrame !== null;
-        if (near && (nameOk || f.ctrlFrames > 45)) {
+        // Align at the first controlled frame near the spawn: that is exactly
+        // where the trainer replay starts applying inputs. (Waiting for the
+        // spawn animation name to match could delay alignment by 45 controlled
+        // frames on device, shifting every press late.)
+        if (near) {
           if (f.pendingFrame !== null) {
             f.frame = f.pendingFrame; f.pendingFrame = null;
             f.inIdx = inputIndexAtFrame(f.dec.inF, f.frame);
             f.trajIdx = ptIndexAtFrame(f.dec.pts, f.frame);
+            f.segIdx = f.trajIdx;
           }
           f.synced = true;
         } else if (pos0 && !near && f.ctrlFrames > 120) {
@@ -452,9 +495,12 @@
       }
       if (!f.synced) return orig();
     }
-    // Apply this frame's recorded inputs through the real press().
-    while (f.inIdx < f.dec.inF.length && f.dec.inF[f.inIdx] <= f.frame) {
-      if (f.dec.inF[f.inIdx] === f.frame) {
+    // Apply recorded inputs due by the effective (position-corrected) frame
+    // through the real press(). Presses up to 6 frames overdue still fire
+    // (schedule slewing can skip an effective frame); older ones are stale.
+    var effNow = f.frame + f.schedOffset;
+    while (f.inIdx < f.dec.inF.length && f.dec.inF[f.inIdx] <= effNow) {
+      if (effNow - f.dec.inF[f.inIdx] <= 6) {
         try { hero.press(ROUTE_KEYS[f.dec.inK[f.inIdx]]); f.presses++; } catch (e) { /* ignore */ }
       }
       f.inIdx++;
@@ -466,14 +512,45 @@
       if (st.dead) { f.expectRespawn = true; return r; }
     }
     f.frame++;
-    if (f.frame > f.route.f + 600) {
+    var pos = heroPos(hero);
+    if (pos) {
+      var moved = f.lastPos ? Math.hypot(pos[0] - f.lastPos[0], pos[1] - f.lastPos[1]) : 999;
+      var vel = f.lastPos ? [pos[0] - f.lastPos[0], pos[1] - f.lastPos[1]] : null;
+      f.lastPos = [pos[0], pos[1]];
+      if (moved >= 2) {
+        var ee = localEstimate(f, pos, vel);
+        if (ee.dist <= 300) f.segIdx = ee.seg;
+        // Slew the schedule only on unambiguous evidence: the hero is right
+        // ON the recorded path (dist small) and moving fast (position-based
+        // frame estimates are ill-conditioned in slow sections, where a few
+        // px of anim-phase difference would read as many frames). Bumps at
+        // speed — the disturbances that arc the hero over a cube — satisfy
+        // both once the hero re-converges to the path.
+        if (ee.dist <= 60 && moved >= 8) {
+          var err = ee.est - (f.frame + f.schedOffset);
+          if (err >= 6 || err <= -6) {
+            var noff = f.schedOffset + Math.max(-2, Math.min(2, err));
+            noff = Math.max(-30, Math.min(30, noff));
+            if (noff === f.schedOffset && Math.abs(f.schedOffset) >= 30) {
+              // Schedule slip beyond recovery range: re-join the trajectory.
+              if (!tryRejoin(f)) abortRoute('hero slipped too far off the trained schedule');
+            } else { f.schedOffset = noff; }
+          }
+        } else if (ee.dist > 300) {
+          // Lost the local track (big disturbance): re-seed around the
+          // effective frame; the drift watchdog/rejoin handles the rest.
+          f.segIdx = ptIndexAtFrame(f.dec.pts, Math.max(0, Math.min(f.dec.frames, f.frame + f.schedOffset)));
+        }
+      }
+    }
+    var effFrame = f.frame + f.schedOffset;
+    if (effFrame > f.route.f + 600 || f.frame > f.route.f + 900) {
       if (!tryRejoin(f)) abortRoute('route overran without finishing');
       return r;
     }
-    var pos = heroPos(hero);
     if (pos) {
       var pts = f.dec.pts;
-      while (f.trajIdx + 1 < pts.length && pts[f.trajIdx + 1][0] <= f.frame) f.trajIdx++;
+      f.trajIdx = ptIndexAtFrame(pts, effFrame);
       var pt = pts[f.trajIdx];
       var drift = Math.hypot(pos[0] - pt[1], pos[1] - pt[2]);
       if (drift > f.maxDrift) f.maxDrift = drift;
@@ -753,8 +830,9 @@
     routeWrap.appendChild(routeChk);
     els.opt_routes = routeChk;
     var routeNote = el('div', '', panelBody,
-      'Trained on the real level data: a recorded perfect-run trajectory is replayed invisibly with real inputs. ' +
-      'If the hero ever leaves it, the planner bot takes over.');
+      'Trained on the real level data: a recorded perfect-run trajectory is replayed invisibly with real inputs, ' +
+      'timed to the hero\u2019s actual position along it. After bumps or falls it re-joins the trajectory and ' +
+      'keeps going; the planner bot only takes over if it truly cannot recover.');
     routeNote.style.cssText = 'font-size:10.5px;color:#9fc6d4;margin:0 0 6px;line-height:1.35';
 
     // Secret developer mode (unlocked by the "Unlock developer mode"
@@ -1100,7 +1178,7 @@
         return {
           active: true, name: follower.name, synced: follower.synced,
           frame: follower.frame, frames: follower.route.f,
-          presses: follower.presses, rejoins: follower.rejoins, maxDrift: Math.round(follower.maxDrift)
+          presses: follower.presses, rejoins: follower.rejoins, schedOffset: follower.schedOffset, maxDrift: Math.round(follower.maxDrift)
         };
       }
       return { active: false, last: lastRoute ? { name: lastRoute.name, text: lastRoute.text, kind: lastRoute.kind } : null };
