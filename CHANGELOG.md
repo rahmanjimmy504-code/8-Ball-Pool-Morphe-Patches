@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.4.0...v1.5.0) (2026-12-24)
+
+### ✨ New Features
+
+* **bitlife:** no-ads hooks + experimental premium attempt for 3.29.0 ([22dd012](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/22dd012ffa8a77ce2e78ded1c5e57a4d3f8d2e70))
+
 ## [1.4.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.2...v1.4.0) (2026-12-24)
 
 ### ✨ New Features
