@@ -189,6 +189,42 @@ def main() -> int:
     menu_js = MENU_RESOURCE.read_text(encoding="utf-8")
     routes_js = ROUTES_RESOURCE.read_text(encoding="utf-8")
 
+    # Drift guard: the currency/themes anchors exist twice — here (Python)
+    # and in the Kotlin patches. A transcription typo in either copy (e.g.
+    # a missing backtick in a \uXXXX-escaped Kotlin literal) passes this
+    # simulator but fails on device, so verify every such anchor string
+    # from REPLACEMENTS appears verbatim among the decoded Kotlin string
+    # literals of the two patch files.
+    import re as _re
+    def _kotlin_strings(path):
+        src = Path(path).read_text(encoding="utf-8")
+        out = set()
+        for m in _re.finditer(r'"(?:\\.|[^"\\])*"', src):
+            raw = m.group(0)[1:-1]
+            def _dec(mm):
+                e = mm.group(1)
+                if e.startswith("u"):
+                    return chr(int(e[1:], 16))
+                return {"n": "\n", "t": "\t", "r": "\r"}.get(e, e)
+            out.add(_re.sub(r"\\(u[0-9a-fA-F]{4}|.)", _dec, raw))
+        return out
+    _kotlin = set()
+    for _f in ("currency/UnlimitedCurrenciesPatch.kt", "themes/UnlockThemesPatch.kt"):
+        _kotlin |= _kotlin_strings(
+            ROOT / "patches/src/main/kotlin/app/vectorbotmenu/patches" / _f)
+    _checked = ("fresh-state global credits seed", "loaded-save global credits seed",
+                "loaded-save hero credits seed", "lazy hero wallet default",
+                "global spend site 1 (no deduction)", "global spend site 2 (no deduction)",
+                "hero case spend (no deduction)", "fullVersion() always true",
+                "hasHero ownership always true", "all trails open in VFX view",
+                "trail list filter removed", "location wear always allowed")
+    for _path, _anchor, _repl, _what in REPLACEMENTS:
+        if _what in _checked and _anchor not in _kotlin:
+            raise SystemExit(
+                f"FAIL: anchor for {_what!r} in patch-simulator.py does not match "
+                "the Kotlin patch literal (copy drift — check \\uXXXX escapes)")
+    print("Kotlin/simulator anchor copies in sync")
+
     for path, anchor, replacement, what in REPLACEMENTS:
         files[path] = replace_once(files[path], anchor, replacement, what)
         print(f"patched {what} in {path}")

@@ -103,7 +103,7 @@ val unlockThemesPatch = patch(
         //    (\u0024 escapes avoid Kotlin string-template interpretation.)
         level = replaceOnce(
             level,
-            "\u0024e=B=>B===m||X.heroes.includes(B)||we()&&ze(B)||k&&C.includes(B)||Ue(\u0024{hero:\u0024{B}\u0060)||B===O&&X.adHero.done",
+            "\u0024e=B=>B===m||X.heroes.includes(B)||we()&&ze(B)||k&&C.includes(B)||Ue(\u0060hero:\u0024{B}\u0060)||B===O&&X.adHero.done",
             "\u0024e=()=>!0",
             "hasHero ownership always true"
         )
