@@ -13,11 +13,12 @@ object Constants {
         // (an 0xFF-prefixed value fails init with "must be 0xRRGGBB format").
         appIconColor = 0x7C3AED,
         targets = listOf(
-            // No version is pinned yet: the patch anchors are still being
-            // derived from the app files. Pin the verified version here once
-            // the APK analysis lands (see bitlife/README.md).
+            // Hook targets verified against the 3.29.0 XAPK (see
+            // bitlife/README.md). "Experimental" because the premium patch
+            // hooks the Java billing layer while BitLife verifies
+            // entitlement in native code — device confirmation pending.
             AppTarget(
-                version = null,
+                version = "3.29.0",
                 isExperimental = true
             )
         )
