@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.0...v1.3.1) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* correct hasHero anchor in themes patch (missing backtick) ([aa6cf8a](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/aa6cf8a2c16baa355cc477a72c5043e20e238e30))
+
 ## [1.3.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.2.0...v1.3.0) (2026-12-24)
 
 ### ✨ New Features
