@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Simulate both Morphe patches without Android tooling.
+"""Simulate all Morphe patches without Android tooling.
 
 Reads assets/www/level.js, assets/www/index.html and assets/www/cheat-gate.js
 from a Vector 3.2.0 base.apk, applies exactly the same anchored replacements
-the Kotlin patches perform ('Bot menu (legit autoplay)' and
+the Kotlin patches perform ('Bot menu (legit autoplay)',
+'Unlimited coins & hero coins',
+'Unlock all heroes, trails, themes & colours' and
 'Unlock developer mode (secret cheats)'), writes the patched files to --out,
 and verifies:
   * every anchor occurs exactly once in the untouched game files;
   * the patched level.js and cheat-gate.js still parse as valid ES modules;
+  * the patched level.js carries the currency/theme replacements (seeded
+    wallets, no global-coin deductions left, fullVersion/ownership open);
   * the menu script parses as a classic script and ships byte-identical;
   * the patched cheat gate really unlocks developer mode: importing it with
     stubbed browser globals reports devBuild()/cheatsAllowed() === true,
@@ -60,6 +64,80 @@ REPLACEMENTS = [
         "}),Gu.reset(),oo=!1,",
         "}),globalThis.__vectorBotHud&&globalThis.__vectorBotHud(Ju,Ce,Jt,Ie),Gu.reset(),oo=!1,",
         "bot HUD registration",
+    ),
+    # Mirrors UnlimitedCurrenciesPatch.kt exactly.
+    (
+        LEVEL_JS,
+        "dW=()=>({credits:0,heroes:[]",
+        "dW=()=>({credits:999999999,heroes:[]",
+        "fresh-state global credits seed",
+    ),
+    (
+        LEVEL_JS,
+        "credits:Number.isFinite(B.credits)&&B.credits>0?Math.floor(B.credits):0",
+        "credits:999999999",
+        "loaded-save global credits seed",
+    ),
+    (
+        LEVEL_JS,
+        "{credits:Number.isSafeInteger(He.credits)&&He.credits>0?He.credits:0,shards:",
+        "{credits:999999999,shards:",
+        "loaded-save hero credits seed",
+    ),
+    (
+        LEVEL_JS,
+        "ye=B=>X.heroTrails[B]||{credits:0,shards:0}",
+        "ye=B=>X.heroTrails[B]||{credits:999999999,shards:0}",
+        "lazy hero wallet default",
+    ),
+    (
+        LEVEL_JS,
+        "X.credits-=fe;let ht=He===1?1:Fn(tt)+1",
+        "let ht=He===1?1:Fn(tt)+1",
+        "global spend site 1 (no deduction)",
+    ),
+    (
+        LEVEL_JS,
+        'X.credits-=ht,Q(),be("currency_changed"',
+        'Q(),be("currency_changed"',
+        "global spend site 2 (no deduction)",
+    ),
+    (
+        LEVEL_JS,
+        "let Xt={credits:lt.credits-tt.boxPrice,shards:lt.shards+bt}",
+        "let Xt={credits:lt.credits,shards:lt.shards+bt}",
+        "hero case spend (no deduction)",
+    ),
+    # Mirrors UnlockThemesPatch.kt exactly.
+    (
+        LEVEL_JS,
+        'we=()=>Re.has("full")',
+        "we=()=>!0",
+        "fullVersion() always true",
+    ),
+    (
+        LEVEL_JS,
+        "$e=B=>B===m||X.heroes.includes(B)||we()&&ze(B)||k&&C.includes(B)||Ue(`hero:${B}`)||B===O&&X.adHero.done",
+        "$e=()=>!0",
+        "hasHero ownership always true",
+    ),
+    (
+        LEVEL_JS,
+        "He=new Set([0,...(fe.open||[]).filter(ht=>ie.some(lt=>lt.id===ht)&&!qe(B,ht))]);if(we())for(let ht of ie)qe(B,ht.id)&&He.add(ht.id);",
+        "He=new Set([0,...ie.map(ht=>ht.id)]);",
+        "all trails open in VFX view",
+    ),
+    (
+        LEVEL_JS,
+        "filter(ie=>(l||ie?.id===0)&&(Pe()||!qe(B,ie?.id)))",
+        "filter(ie=>!0)",
+        "trail list filter removed",
+    ),
+    (
+        LEVEL_JS,
+        "_e=B=>ee().some(ie=>ie.id===B&&ie.open)",
+        "_e=()=>!0",
+        "location wear always allowed",
     ),
     (
         INDEX_HTML,
@@ -134,6 +212,22 @@ def main() -> int:
     if r.returncode != 0:
         raise SystemExit(f"FAIL: patched level.js does not parse:\n{r.stderr[:2000]}")
     print("patched level.js parses OK")
+
+    # Verify the currency/theme replacements landed as intended.
+    level_patched = files[LEVEL_JS]
+    def expect(cond, what):
+        if not cond:
+            raise SystemExit(f"FAIL: patched level.js missing {what}")
+    expect(level_patched.count("credits:999999999") >= 3,
+           "seeded wallets (fresh + loaded global + loaded hero + lazy hero)")
+    expect("X.credits-=" not in level_patched, "no global-coin deductions left")
+    expect("credits:lt.credits-tt.boxPrice" not in level_patched,
+           "no hero-case deduction left")
+    expect("we=()=>!0" in level_patched, "fullVersion() always true")
+    expect("$e=()=>!0" in level_patched, "hasHero ownership always true")
+    expect("He=new Set([0,...ie.map(ht=>ht.id)]);" in level_patched,
+           "all trails open in VFX view")
+    print("currency/theme replacements verified in patched level.js")
 
     # Verify the patched cheat gate still parses as an ES module.
     r = subprocess.run(
