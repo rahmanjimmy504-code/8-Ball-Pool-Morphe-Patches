@@ -1,3 +1,9 @@
+## [1.3.2](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.1...v1.3.2) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* self-healing route follower — re-join trajectory after desync/death ([9f6b8b3](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/9f6b8b3d25b67ba446dbd1dc79b8b9dc11b64fe0))
+
 ## [1.3.1](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.3.0...v1.3.1) (2026-12-24)
 
 ### 🐛 Bug Fixes
