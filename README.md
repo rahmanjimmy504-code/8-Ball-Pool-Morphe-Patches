@@ -88,6 +88,35 @@ node tools/train-routes.mjs --apk=path/to/base.apk --out=work/routes.jsonl --tri
 node tools/train-routes.mjs --emit=patches/src/main/resources/vector-bot-routes.js --routes=work/routes.jsonl
 ```
 
+### Unlimited coins & hero coins
+
+Vector keeps two wallets in its progress state: global **coins**
+(character boxes, Starr cases) and per-hero **hero coins** (hero cases).
+This patch seeds both to 999,999,999 — fresh state, loaded save, and the
+lazily created per-hero wallets — and removes the three deduction sites
+(two global-coin spends, one hero-case spend), so every price check
+passes forever. Awards still add on top, drop tables and shard costs
+are untouched, and the spend observers still fire as shipped. The bot
+menu continues to play legitimately; this patch only changes the wallet
+you spend from. Independent toggle in Morphe — apply it without the
+others if you just want free cases.
+
+### Unlock all heroes, trails, themes & colours
+
+Everything cosmetic in 3.2.0 is gated in the progress factory: the
+full-version heroes **Shadow** and **Miki**, hero ownership, trail/VFX
+colours (locked to saved "open" ids, with full-only trails hidden
+unless the full version is held), and location outfit themes (worn
+only for visited locations). This patch opens every gate at the source:
+`fullVersion()` always true, the ownership predicate always true for
+roster heroes, the VFX view opens every trail id and the trail list
+stops filtering entries, and the location-wear check always passes.
+All heroes become selectable/wearable, every trail colour equippable,
+and every location theme wearable from the start. Prices and drop
+tables stay as shipped (pair with Unlimited coins for free cases).
+Hunter skins are level-defined models, not purchases — nothing to
+unlock there. Independent toggle in Morphe.
+
 ### Unlock developer mode (secret cheats)
 
 Vector ships a complete developer mode — cheat panel, debug object and
@@ -140,11 +169,12 @@ Morphe app. (Bundled into this repo from the official
 
 ## Verification without Android tooling
 
-- `python3 tools/patch-simulator.py path/to/base.apk` — applies both
+- `python3 tools/patch-simulator.py path/to/base.apk` — applies all
   patches' exact string replacements to a real `base.apk`, checks every
   anchor is unique, verifies the patched `level.js`/`cheat-gate.js`
   still parse as valid ES modules and the menu script parses, checks the
-  trained routes asset decodes sanely, and
+  trained routes asset decodes sanely, verifies the currency/theme
+  replacements landed in `level.js`, and
   functionally checks the patched cheat gate (with production-like
   globals it must report dev mode on, `?bot&try&edit` visible, and
   `exposeDebug` publishing — the unpatched gate reports all locked).
