@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.2.0...v1.3.0) (2026-12-24)
+
+### ✨ New Features
+
+* unlimited coins & hero coins; unlock all heroes/trails/themes ([c0b7171](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/commit/c0b7171051994d894a38d05d30104e60f30ad42b))
+
 ## [1.2.0](https://github.com/rahmanjimmy504-code/Vector-Morphe-Patches/compare/v1.1.2...v1.2.0) (2026-12-23)
 
 ### ✨ New Features
