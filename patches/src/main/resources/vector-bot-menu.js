@@ -254,11 +254,18 @@
   /* ---------------------- trained routes ---------------------- *
    * Invisible trajectory guidance: wrap hero.step(), replay the recorded
    * input script frame-by-frame through the real press(), and watchdog the
-   * hero's centre-of-mass position against the recorded trajectory. Any
-   * death / sustained drift hands control back to the planner bot. */
+   * hero's centre-of-mass position against the recorded trajectory.
+   * The live game loop can step the world slightly differently than the
+   * offline trainer (batching, movers, hunters), so a small desync is
+   * expected on some levels/devices: instead of giving up at the first
+   * drift or death, the follower re-joins the trajectory at the nearest
+   * recorded point (position + animation match) and continues. Only
+   * repeated re-join failures hand control to the planner bot. */
   var ROUTE_KEYS = ['Up', 'Down', 'Left', 'Right', 'Trick'];
   var NODE_COM = 44; // player.js NODE.com (verified in the shipped sim)
   var DRIFT_MAX = 700, DRIFT_FRAMES = 45, DRIFT_INSTANT = 4000;
+  var REJOIN_MAX = 8, REJOIN_COOLDOWN = 90, REJOIN_WINDOW = 1800;
+  var REJOIN_DIST = 600, REJOIN_DIST_ANIM = 900;
   var follower = null;   // active route follower state
   var lastRoute = null;  // {name, text} of the last finished/aborted route
 
@@ -284,11 +291,59 @@
     if (route.__dec) return route.__dec;
     var inF = [], inK = [], f = 0;
     (route.i || []).forEach(function (p) { f += p[0]; inF.push(f); inK.push(p[1]); });
-    var pts = [[0, route.s[0], route.s[1]]], cf = 0, cx = route.s[0], cy = route.s[1];
-    (route.p || []).forEach(function (p) { cf += p[0]; cx += p[1]; cy += p[2]; pts.push([cf, cx, cy]); });
+    var anims = route.a2 || [];
+    var pts = [[0, route.s[0], route.s[1], route.a || '']], cf = 0, cx = route.s[0], cy = route.s[1];
+    (route.p || []).forEach(function (p) {
+      cf += p[0]; cx += p[1]; cy += p[2];
+      pts.push([cf, cx, cy, (p.length > 3 && anims[p[3]]) || '']);
+    });
     var dec = { inF: inF, inK: inK, pts: pts, start: [route.s[0], route.s[1]], frames: route.f };
     try { route.__dec = dec; } catch (e) { /* frozen object — decode again next time */ }
     return dec;
+  }
+  function ptIndexAtFrame(pts, frame) {
+    var lo = 0, hi = pts.length - 1, ans = 0;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (pts[mid][0] <= frame) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+    }
+    return ans;
+  }
+  function inputIndexAtFrame(inF, frame) {
+    var lo = 0, hi = inF.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (inF[mid] < frame) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+  // Re-join the recorded trajectory at the nearest point (by position,
+  // within a frame window around the current frame). Prefer points whose
+  // recorded animation matches the hero's current animation.
+  function tryRejoin(f) {
+    if (f.rejoins >= REJOIN_MAX) return false;
+    if (f.frame - f.lastRejoinFrame < REJOIN_COOLDOWN) return false;
+    var pos = heroPos(f.hero);
+    if (!pos) return false;
+    var st = f.hero.st;
+    var pts = f.dec.pts;
+    var i0 = ptIndexAtFrame(pts, Math.max(0, f.frame - REJOIN_WINDOW));
+    var i1 = ptIndexAtFrame(pts, Math.min(f.dec.frames, f.frame + REJOIN_WINDOW));
+    var best = -1, bestD = Infinity;
+    for (var i = i0; i <= i1; i++) {
+      var d = Math.hypot(pos[0] - pts[i][1], pos[1] - pts[i][2]);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return false;
+    var animOk = !!(st && st.name && pts[best][3] && st.name === pts[best][3]);
+    if (bestD > (animOk ? REJOIN_DIST_ANIM : REJOIN_DIST)) return false;
+    f.frame = pts[best][0];
+    f.trajIdx = best;
+    f.inIdx = inputIndexAtFrame(f.dec.inF, f.frame);
+    f.bad = 0;
+    f.rejoins++;
+    f.lastRejoinFrame = f.frame;
+    return true;
   }
   function engageRoute(hero, levelName) {
     disengageRoute();
@@ -298,7 +353,8 @@
       hero: hero, route: route, name: levelName, dec: decodeRoute(route),
       orig: hero.step, hadOwn: Object.prototype.hasOwnProperty.call(hero, 'step'),
       wrapped: null, synced: false, ctrlFrames: 0, frame: 0, inIdx: 0,
-      trajIdx: 0, bad: 0, maxDrift: 0, presses: 0
+      trajIdx: 0, bad: 0, maxDrift: 0, presses: 0,
+      rejoins: 0, lastRejoinFrame: -1e9, expectRespawn: false, pendingFrame: null
     };
     f.wrapped = function () { return routeStep(f, this, arguments); };
     follower = f;
@@ -320,8 +376,9 @@
     if (!f) return;
     try {
       var nm = f.name;
+      var extra = f.rejoins > 0 ? ' after ' + f.rejoins + ' re-join' + (f.rejoins === 1 ? '' : 's') : '';
       disengageRoute();
-      lastRoute = { name: nm, text: 'route aborted (' + reason + ') — planner took over', kind: 'aborted' };
+      lastRoute = { name: nm, text: 'route aborted (' + reason + ')' + extra + ' — planner took over', kind: 'aborted' };
       setBot(true, { planner: true, silent: true });
       toast('🧭 Trained route stopped: ' + reason + ' — the planner bot took over.');
     } catch (e) { /* never break the game's frame loop */ }
@@ -332,10 +389,11 @@
     try {
       var r = f.route;
       var nm = f.name;
+      var extra = f.rejoins > 0 ? ' (re-joined ×' + f.rejoins + ')' : '';
       disengageRoute();
       lastRoute = {
         name: nm, kind: 'complete',
-        text: 'route complete — cubes ' + r.g[0] + '/' + r.t[0] + ' · tricks ' + r.g[1] + '/' + r.t[1] + ' · coins ' + r.g[2] + '/' + r.t[2]
+        text: 'route complete' + extra + ' — cubes ' + r.g[0] + '/' + r.t[0] + ' · tricks ' + r.g[1] + '/' + r.t[1] + ' · coins ' + r.g[2] + '/' + r.t[2]
       };
       toast('🏁 Trained route finished: cubes ' + r.g[0] + '/' + r.t[0] +
         ' · tricks ' + r.g[1] + '/' + r.t[1] + ' · coins ' + r.g[2] + '/' + r.t[2] + '.');
@@ -348,6 +406,22 @@
     if (plannerOn()) { disengageRoute(); return orig(); }
     if (follower !== f) return orig();
     var st = hero.st;
+    // Dead / respawning: step through untouched until the hero is back,
+    // then try to re-join the trajectory near the respawn point.
+    if (f.expectRespawn) {
+      var rr = orig();
+      st = hero.st;
+      if (st && !st.dead && f.synced) {
+        f.expectRespawn = false;
+        if (tryRejoin(f)) {
+          // Re-sync at the end of the respawn countdown, aligned to the
+          // re-joined trajectory point (presses are ignored while the
+          // countdown runs, and the frame clock must not advance then).
+          f.synced = false; f.ctrlFrames = 0; f.pendingFrame = f.frame;
+        } else { abortRoute('hero died and the route could not re-join'); }
+      }
+      return rr;
+    }
     if (!f.synced) {
       // step() increments time first and treats time<=startAt as countdown,
       // so the first controlled step is the call made while time==startAt.
@@ -357,8 +431,17 @@
         f.ctrlFrames++;
         var pos0 = heroPos(hero);
         var near = !pos0 || Math.hypot(pos0[0] - f.dec.start[0], pos0[1] - f.dec.start[1]) <= 1500;
-        var nameOk = !f.route.a || !st.name || st.name === f.route.a;
+        if (f.pendingFrame !== null && pos0) {
+          var ppi = ptIndexAtFrame(f.dec.pts, f.pendingFrame);
+          near = Math.hypot(pos0[0] - f.dec.pts[ppi][1], pos0[1] - f.dec.pts[ppi][2]) <= 1500;
+        }
+        var nameOk = !st.name || st.name === f.route.a || st.name === (f.dec.pts[0] && f.dec.pts[0][3]) || f.pendingFrame !== null;
         if (near && (nameOk || f.ctrlFrames > 45)) {
+          if (f.pendingFrame !== null) {
+            f.frame = f.pendingFrame; f.pendingFrame = null;
+            f.inIdx = inputIndexAtFrame(f.dec.inF, f.frame);
+            f.trajIdx = ptIndexAtFrame(f.dec.pts, f.frame);
+          }
           f.synced = true;
         } else if (pos0 && !near && f.ctrlFrames > 120) {
           lastRoute = { name: f.name, text: 'route skipped (spawn mismatch) — planner', kind: 'skipped' };
@@ -380,10 +463,13 @@
     st = hero.st;
     if (st) {
       if (st.win) { finishRoute(); return r; }
-      if (st.dead) { abortRoute('hero died'); return r; }
+      if (st.dead) { f.expectRespawn = true; return r; }
     }
     f.frame++;
-    if (f.frame > f.route.f + 600) { abortRoute('route overran without finishing'); return r; }
+    if (f.frame > f.route.f + 600) {
+      if (!tryRejoin(f)) abortRoute('route overran without finishing');
+      return r;
+    }
     var pos = heroPos(hero);
     if (pos) {
       var pts = f.dec.pts;
@@ -391,9 +477,12 @@
       var pt = pts[f.trajIdx];
       var drift = Math.hypot(pos[0] - pt[1], pos[1] - pt[2]);
       if (drift > f.maxDrift) f.maxDrift = drift;
-      if (drift > DRIFT_INSTANT) { abortRoute('hero left the trained trajectory'); return r; }
+      if (drift > DRIFT_INSTANT) {
+        if (!tryRejoin(f)) abortRoute('hero left the trained trajectory');
+        return r;
+      }
       if (drift > DRIFT_MAX) {
-        if (++f.bad > DRIFT_FRAMES) { abortRoute('hero drifted off the trained trajectory'); }
+        if (++f.bad > DRIFT_FRAMES && !tryRejoin(f)) abortRoute('hero drifted off the trained trajectory');
       } else { f.bad = 0; }
     }
     return r;
@@ -1011,7 +1100,7 @@
         return {
           active: true, name: follower.name, synced: follower.synced,
           frame: follower.frame, frames: follower.route.f,
-          presses: follower.presses, maxDrift: Math.round(follower.maxDrift)
+          presses: follower.presses, rejoins: follower.rejoins, maxDrift: Math.round(follower.maxDrift)
         };
       }
       return { active: false, last: lastRoute ? { name: lastRoute.name, text: lastRoute.text, kind: lastRoute.kind } : null };
