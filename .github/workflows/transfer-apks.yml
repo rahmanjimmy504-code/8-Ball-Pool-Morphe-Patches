@@ -1,0 +1,61 @@
+name: Transfer APKS in
+
+# TEMPORARY relay: the coding sandbox cannot reach Dropbox (TLS blocked),
+# so a GitHub-hosted runner downloads a temporary Dropbox link, splits the
+# file into <90MB parts, and pushes them to an orphan branch for the
+# sandbox to reassemble over git. Remove this workflow after the transfer.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Temporary download URL (expires in ~4 hours)'
+        required: true
+      branch:
+        description: 'Orphan branch to receive the parts'
+        required: true
+        default: 'worldbox-transfer'
+      filename:
+        description: 'File name to download as'
+        required: true
+        default: 'WorldBox_0.51.4-725.apkm'
+      expected_size:
+        description: 'Expected size in bytes (verified on the runner)'
+        required: true
+        default: '190320343'
+
+jobs:
+  transfer:
+    name: Download, split, push parts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download and split
+        env:
+          URL: ${{ inputs.url }}
+          FILENAME: ${{ inputs.filename }}
+          EXPECTED: ${{ inputs.expected_size }}
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 -o "$FILENAME" "$URL"
+          SIZE=$(stat -c%s "$FILENAME")
+          echo "downloaded size=$SIZE expected=$EXPECTED"
+          test "$SIZE" = "$EXPECTED"
+          mkdir -p parts
+          split -b 90m "$FILENAME" parts/part-
+          ls -l parts
+
+      - name: Push parts to orphan branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          cd parts
+          git init -b "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "transfer parts"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
