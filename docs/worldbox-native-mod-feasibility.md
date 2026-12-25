@@ -130,3 +130,25 @@ split, but re-sign tolerance is only proven on device.
 No .NET (Il2CppDumper), JDK (apktool/apksigner), or NDK locally, and
 outbound network in the sandbox is GitHub/npm/PyPI only. Every step
 above runs in GitHub Actions; the sandbox only authors the scaffold.
+## Update (2026-12-25): CI dump result — dumper refused, recon pivoted
+
+Milestone 1 ran on GitHub Actions (run `51795798767`): hash-verified
+extraction passed (APKM/base/split/libil2cpp/metadata all matched), the
+strings artifact matches the local heap scan exactly (46,895 strings),
+but **Il2CppDumper produced no `dump.cs`** — the dump artifact uploaded
+empty. The non-standard metadata header defeats the stock dumper, as
+suspected. Consequences:
+
+1. The dump workflow now also tries **header-repair variants** (standard
+   magic `AF 1B B1 FA` + metadata versions 24/25/27/29/31 patched into a
+   copy) before falling back to strings. Cheap; may still yield a dump.
+2. Regardless, the spike mod (**v2**) now does **runtime recon**: it
+   enumerates every `Premium*` / `Purchase*` class (plus
+   `UnityEngine.Application`) via the IL2CPP API — fields with type
+   names, methods with parameter types/counts — and writes
+   `WorldBoxNative.log` to external storage. That log is the signature
+   source for the premium hook; no dump required, and it works even if
+   every header variant fails.
+3. Retrieval needs one user toggle: "All files access" for the spike
+   build (the workflow adds `MANAGE_EXTERNAL_STORAGE` to the manifest).
+   Own-external-files-dir path is tried first and needs no toggle.
